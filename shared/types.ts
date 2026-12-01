@@ -335,6 +335,7 @@ export const protocolLabels: Record<ModelProtocol, string> = {
   'anthropic-messages': 'Anthropic Messages',
 };
 export interface ModelProfile extends ModelRuntimeOptions {
+  scope?: 'global';
   id: string;
   name: string;
   baseUrl: string;

@@ -2,7 +2,7 @@
 
 [中文原文](../使用手册.md) · [English documentation index](README.md) · [English overview](../../README/README_en.md)
 
-This is the operational English counterpart of the Chinese user guide, not a claim of a fully translated UI. UI labels may remain Chinese. Deployment-mode prerelease v0.0.5a defaults to local-only use, authentication off; server requires offline-enabled authentication and hardened/audit checks. Do not expose the default service to the public Internet.
+This is the operational English counterpart of the Chinese user guide, not a claim of a fully translated UI. UI labels may remain Chinese. Deployment-mode prerelease v0.0.5a defaults to local-only use, authentication off; server business startup requires enabled authentication and hardened/audit checks; a fresh directory can use isolated Init. Do not expose the default service to the public Internet.
 
 ## Install and start
 
@@ -89,7 +89,7 @@ Production node concurrency is configurable from **1 to 8** and defaults to 1 wh
 4. Run the intended complete workflow. Demo output is a fixed template, not evidence of model quality.
 5. In manual mode, regeneration produces a candidate for explicit adoption. Automatic mode adopts only after review, hard text validation and original-revision checks. Failure preserves recovery material and stops the batch.
 
-Select a node to inspect its prompt, associated assets and upstream context. Empty asset selection means all assets. Nodes can inherit the global model or specify one explicitly; a deleted, disabled or unconfigured explicit model causes an error rather than silent fallback. Existing prompts are preserved when presets evolve. Start nodes do not call a model.
+Select a node to inspect its prompt, associated assets and upstream context. Empty asset selection means all assets. Nodes can follow the current user’s default model or specify one explicitly; a deleted, disabled or unconfigured explicit model causes an error rather than silent fallback. Existing prompts are preserved when presets evolve. Start nodes do not call a model.
 
 ### Add chapters without a model
 
@@ -137,11 +137,13 @@ Use a fixed securely injected `PLATFORM_SECRETS_KEY` for encrypted sessions acro
 
 Multiple model profiles support Chat Completions, Responses API and Anthropic Messages. Supply a valid URL/model/API key for live mode. Profiles persist locally in tenant `models.json` or in explicitly activated SQL; keys remain local, encrypted and never returned to the browser. Existing profiles are not reset to demo. Local/private-network/cloud-metadata model endpoints are rejected. Model parameters, usage estimates and budget preflight are not guarantees of a provider billing cap.
 
+Personal models and API keys are isolated per user. Administrators and super administrators manage shared models under **Administration → Global API Keys**. Users can view and select available shared models in settings, workflows, and chapter analysis, but cannot read key values or edit or delete shared entries. A node that follows the default uses the current user’s selection, not an automatic shared credential. If the shared model is disabled or revoked, explicitly choose another model; there is no silent fallback.
+
 Protect the whole data directory, uploads, browser state and backups. SQLconnect passwords are plaintext, unlike encrypted model keys. Local `auth.key` uses POSIX `0600`, but Windows ACLs need separate care. Business writes require tenant-bound `X-Platform-CSRF`; authentication adds a valid session and `X-CSRF-Token`. One data directory supports one application instance, not distributed generation/publishing safety.
 
 ## Authentication and local administration
 
-Stop the service, create a complete backup and use the local CLI. It takes the data lock; pass `--data-dir <PATH>` explicitly for a custom directory. Do not assume the admin CLI inherits service `DATA_DIR` or loads `.env`. Mutations require `--confirm`.
+A fresh Server directory can use the [isolated first-start Init wizard](deployment-modes.md); for offline administration, stop the service, create a complete backup and use the local CLI. It takes the data lock; pass `--data-dir <PATH>` explicitly for a custom directory. Do not assume the admin CLI inherits service `DATA_DIR` or loads `.env`. Mutations require `--confirm`.
 
 Securely inject `NOVEL_BOOTSTRAP_PASSWORD` (local: 12 or more characters; server: at least 15 Unicode characters; at most 1024 bytes), never through arguments, screenshots or Git:
 
@@ -152,7 +154,7 @@ npm run admin -- enable-auth --owner <UUID> --confirm
 
 Record the existing active user's returned owner UUID, not username. Bootstrap creates the first super administrator but does not enable authentication. First login never acquires legacy data automatically. `enable-auth --no-legacy --confirm` is only for a new directory with no legacy business/assets or SQL activation. `assign-legacy --owner <UUID> --confirm` separately assigns legacy ownership without changing authentication; it is not a cross-tenant copy command. Restart after changes. Only local can start with authentication disabled; server fails startup. To deliberately disable authentication, stop service and use `disable-auth --allow-public-access --confirm`; this acknowledges unauthenticated exposure, not Internet safety.
 
-When authentication is off, management requires the real socket loopback address, local Host/Origin, cross-site rejection and `X-Admin-CSRF` for writes. Local has no direct LAN access; server requires authentication. Authenticated management follows the [explicit four-role matrix](roles-permissions.md), not weight inheritance. Super administrators cannot browse other tenants' private business content. Password changes/resets, disabling and role changes revoke affected sessions; the last active super administrator is protected. Logout does not cancel already-started work.
+When authentication is off, management requires the real socket loopback address, local Host/Origin, cross-site rejection and `X-Admin-CSRF` for writes. Local has no direct LAN access; server requires authentication. Authenticated management follows the [explicit four-role matrix](roles-permissions.md), not weight inheritance. Super administrators cannot browse other tenants' private business content. Changing email or phone requires a fresh current-password check. Phone replacement also requires SMS verification. Password changes/resets, disabling and role changes revoke affected sessions; the last active super administrator is protected. Logout does not cancel already-started work.
 
 New server credentials require at least 15 Unicode characters (at most 1024 bytes), reject limited-common-blocklist/low-character-diversity/account-name-derived passwords and current-password reuse; existing credentials are not retroactively invalidated. Sessions are issued after authentication, including enrolled MFA when configured; server retains at most 5 active sessions per user, revoking the session with the earliest expiresAt on overflow. Local retains its existing policy.
 

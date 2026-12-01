@@ -712,6 +712,21 @@ export class AuthService {
       decrypt: (value) => this.decrypt(value),
       prelogin: (req) => this.prelogin(req),
       self: requireSelf,
+      verifyCurrentPassword: async (req, value) => {
+        const session = requireSelf(req);
+        this.rateBucket('reauth-ip:' + (req.socket.remoteAddress ?? 'unknown'),
+          this.options.securityProfile === 'server' ? 300 : 10);
+        this.rateBucket('reauth-user:' + session.user.id, 10);
+        const user = this.state.users.find((u) => u.id === session.user.id)!;
+        const supplied = typeof value === 'string' && Buffer.byteLength(value) <= 1024 ? value : '';
+        const [, salt, stored] = user.passwordHash.split('$');
+        const actual = await derive(supplied, salt);
+        requireSelf(req);
+        const current = this.state.users.find((u) => u.id === user.id);
+        if (!supplied || !current || current.disabled || current.role !== user.role ||
+            current.passwordHash !== user.passwordHash || !equal(actual.toString('hex'), stored))
+          fail(401, 'AUTH_PASSWORD_INCORRECT');
+      },
       admin: requirePermission,
       rate: (req, key) => {
         const ip = req.socket.remoteAddress ?? 'unknown';

@@ -23,6 +23,7 @@ export const PERMISSION_MODULES = {
     'maintenance.commands': managers,
   },
   security: { 'security.read': managers, 'security.manage': ['superadmin'] },
+  models: { 'models.global.manage': managers },
   usage: { 'usage.read': managers },
   appearance: { 'appearance.manage': managers },
   logs: { 'logs.read': managers, 'alerts.manage': managers },

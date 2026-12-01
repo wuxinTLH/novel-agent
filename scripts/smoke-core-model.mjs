@@ -61,11 +61,15 @@ async function start(CoreModel, data) {
   child.on('error', error => { failure = error; });
   const base = `http://127.0.0.1:${port}`;
   const headers = CoreModel === 'server' ? { Host: 'novel.example', Origin: 'https://novel.example' } : {};
+  let lastStatus;
+  let lastCode;
   for (let attempt = 0; attempt < 150; attempt++) {
     if (failure) throw failure;
     assert.equal(child.exitCode, null, `Mode startup failed: ${output}`);
     try {
       const response = await request(`${base}/api/auth/session`, headers);
+      lastStatus = response.status;
+      if (!response.ok) lastCode = (await response.json()).code;
       if (response.ok) {
         assert.equal((await response.json()).enabled, CoreModel === 'server');
         assert.match(output, new RegExp(CoreModel === 'local' ? '127\\.0\\.0\\.1' : '0\\.0\\.0\\.0'));
@@ -74,7 +78,7 @@ async function start(CoreModel, data) {
     } catch {}
     await delay(100);
   }
-  throw Error(`Startup timeout: ${output}`);
+  throw Error(`Startup timeout (${JSON.stringify({ lastStatus, lastCode })}): ${output}`);
 }
 try {
   fs.writeFileSync(path.join(temporary, 'package.json'), JSON.stringify({ name: 'novel-agent', type: 'module', workspaces: ['packages/web', 'packages/server'] }));

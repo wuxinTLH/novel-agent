@@ -88,6 +88,7 @@ export type StorageManifest = z.infer<typeof manifestSchema>;
 export const businessDocuments = [
   'projects.json',
   'models.json',
+  'model-settings-commit.json',
   'platform-connections.json',
   'publication-queue.json',
 ] as const;

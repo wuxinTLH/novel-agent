@@ -10,6 +10,7 @@ import {
   type SecurityKernelAuditEvent,
 } from './security-kernel.js';
 import { installHttpPolicy } from './http.js';
+import { SecurityAuditLog } from './security-audit.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -27,10 +28,16 @@ async function fixture(options: SecurityKernelOptions = {}) {
   const port = (server.address() as net.AddressInfo).port;
   return { app, port, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
 }
-async function request(port: number, path = '/api/ok', method = 'GET', headers: Record<string, string> = {}) {
+async function request(
+  port: number,
+  path = '/api/ok',
+  method = 'GET',
+  headers: Record<string, string> = {},
+  localAddress?: string,
+) {
   return new Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }>(
     (resolve, reject) => {
-      const req = http.request({ host: '127.0.0.1', port, path, method, headers }, (res) => {
+      const req = http.request({ host: '127.0.0.1', port, path, method, headers, localAddress }, (res) => {
         let body = '';
         res.setEncoding('utf8');
         res.on('data', (chunk) => {
@@ -55,6 +62,171 @@ async function wire(port: number, payload: string) {
   await once(socket, 'close');
   return result;
 }
+
+test('pre-audit admission bounds downstream 429, invalid origin, malformed and static floods', async () => {
+  for (const target of ['/api/limited', '/api/origin', '/api/%00', '/assets/app.js']) {
+    const events: SecurityKernelAuditEvent[] = [];
+    const app = express();
+    installSecurityKernel(app, {
+      admission: { perPeer: 3, global: 5, windowMs: 60_000 },
+      audit: (event) => {
+        events.push(event);
+      },
+    });
+    let routed = 0;
+    app.use((req, res) => {
+      routed++;
+      res.status(req.url.includes('limited') ? 429 : req.url.includes('origin') ? 403 : 200).end();
+    });
+    const server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    try {
+      const port = (server.address() as net.AddressInfo).port;
+      for (let i = 0; i < 80; i++) {
+        const response = await request(port, target, 'GET', {
+          origin: 'https://evil.example',
+          'x-forwarded-for': `203.0.113.${i}`,
+          forwarded: `for=192.0.2.${i}`,
+        });
+        if (i >= 3) assert.equal(response.status, 429);
+      }
+      assert.equal(routed, target.includes('%00') ? 0 : 3);
+      assert.ok(events.length <= 7, `${target}: ${events.length} audit calls`);
+      assert.equal(events.filter((event) => event.reason?.startsWith('REQUEST_ADMISSION_LIMIT')).length, 1);
+      assert.doesNotMatch(JSON.stringify(events), /203\.0\.113|192\.0\.2|evil\.example/);
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  }
+});
+
+test('real HTTP Origin rejection cannot trigger unlimited durable audit writes', async () => {
+  const events: SecurityKernelAuditEvent[] = [];
+  const app = express();
+  installHttpPolicy(app, undefined, 9999, [], {
+    admission: { perPeer: 2 },
+    audit: (event) => {
+      events.push(event);
+    },
+  });
+  let routed = 0;
+  app.use((_req, res) => {
+    routed++;
+    res.end();
+  });
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    const port = (server.address() as net.AddressInfo).port;
+    for (let i = 0; i < 50; i++) {
+      const response = await request(port, '/api', 'GET', { origin: 'https://evil.example' });
+      assert.equal(response.status, i < 2 ? 403 : 429);
+    }
+    assert.equal(routed, 0);
+    assert.equal(events.length, 5);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('global budget and full peer table refuse new socket peers without eviction reset', async () => {
+  for (const admission of [
+    { perPeer: 10, global: 2, maxPeers: 10 },
+    { perPeer: 10, global: 10, maxPeers: 1 },
+  ]) {
+    let time = 0;
+    const f = await fixture({ admission: { ...admission, windowMs: 10, now: () => time } });
+    try {
+      assert.equal((await request(f.port, '/', 'GET', {}, '127.0.0.1')).status, 200);
+      assert.equal(
+        (await request(f.port, '/', 'GET', {}, '127.0.0.2')).status,
+        admission.maxPeers === 1 ? 429 : 200,
+      );
+      assert.equal((await request(f.port, '/', 'GET', {}, '127.0.0.3')).status, 429);
+      time = 10;
+      assert.equal((await request(f.port, '/', 'GET', {}, '127.0.0.3')).status, 200);
+    } finally {
+      await f.close();
+    }
+  }
+});
+
+test('admission aggregates first rejection and final saturated-window count without a timer', async () => {
+  let time = 0;
+  const events: SecurityKernelAuditEvent[] = [];
+  const f = await fixture({
+    admission: { perPeer: 1, global: 1, windowMs: 10, now: () => time },
+    audit: (event) => {
+      events.push(event);
+    },
+  });
+  try {
+    assert.equal((await request(f.port)).status, 200);
+    for (let i = 0; i < 9; i++) assert.equal((await request(f.port)).status, 429);
+    assert.deepEqual(
+      events.filter((e) => e.reason).map((e) => e.reason),
+      ['REQUEST_ADMISSION_LIMIT:1'],
+    );
+    time = 10;
+    assert.equal((await request(f.port)).status, 200);
+    assert.deepEqual(
+      events.filter((e) => e.reason).map((e) => e.reason),
+      ['REQUEST_ADMISSION_LIMIT:1', 'REQUEST_ADMISSION_TOTAL:9'],
+    );
+    assert.equal((await request(f.port)).status, 429);
+    assert.equal(events.at(-1)?.reason, 'REQUEST_ADMISSION_LIMIT:1');
+  } finally {
+    await f.close();
+  }
+});
+
+test('aggregate failure and completion failure latch closed without repeated sink calls', async () => {
+  for (const failure of ['aggregate', 'completion']) {
+    let calls = 0;
+    const f = await fixture({
+      admission: { perPeer: 1 },
+      audit: async (event) => {
+        calls++;
+        if (
+          failure === 'aggregate'
+            ? event.reason?.startsWith('REQUEST_ADMISSION')
+            : event.event === 'request.completed'
+        ) {
+          throw new Error('private sink detail');
+        }
+      },
+    });
+    try {
+      assert.equal((await request(f.port)).status, 200);
+      assert.equal((await request(f.port)).status, 503);
+      const before = calls;
+      for (let i = 0; i < 20; i++) assert.equal((await request(f.port)).status, 503);
+      assert.equal(calls, before);
+    } finally {
+      await f.close();
+    }
+  }
+});
+
+test('stalled async audit is bounded and times out closed without unhandled rejection', async () => {
+  let calls = 0;
+  const f = await fixture({
+    admission: { maxPendingAudits: 2, auditTimeoutMs: 20 },
+    audit: () => {
+      calls++;
+      return new Promise<void>(() => {});
+    },
+  });
+  try {
+    const responses = await Promise.all(Array.from({ length: 30 }, () => request(f.port)));
+    assert.ok(responses.every((response) => response.status === 503));
+    assert.equal(calls, 2);
+  } finally {
+    await f.close();
+  }
+});
 
 test('normal mixed-case and Unicode/query requests preserve routing and receive security headers', async () => {
   const f = await fixture();
@@ -278,5 +450,33 @@ test('single-user policy installs common boundary before origin rejection; exist
     );
   } finally {
     await new Promise<void>((resolve) => strictServer.close(() => resolve()));
+  }
+});
+
+test('real HTTP policy persists accepted status zero and completed response through the durable audit sink', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-http-'));
+  const app = express();
+  const audit = new SecurityAuditLog(dir);
+  installHttpPolicy(app, undefined, 9999, [], { audit: event => audit.write(event) });
+  app.get('/api/ok', (_req, res) => res.json({ ok: true }));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    const port = (server.address() as net.AddressInfo).port;
+    assert.equal((await request(port, '/api/ok', 'GET', { host: '127.0.0.1:9999' })).status, 200);
+    assert.equal((await request(port, '/api/ok', 'GET', { host: '127.0.0.1:9999' })).status, 200);
+    const file = path.join(dir, 'security-audit.jsonl');
+    const records = fs.readFileSync(file, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+    assert.deepEqual(records.map(r => [r.event, r.status]), [
+      ['request.accepted', 0], ['request.completed', 200], ['request.accepted', 0], ['request.completed', 200],
+    ]);
+    new SecurityAuditLog(dir).write({ event: 'request.accepted', status: 0 });
+    const resumed = fs.readFileSync(file, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+    assert.equal(resumed.at(-1).sequence, 5);
+    assert.equal(resumed.at(-1).previous, records.at(-1).hash);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

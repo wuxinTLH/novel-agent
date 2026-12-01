@@ -80,7 +80,7 @@ async function run(data: RuntimeData) {
     installPlatformAccountLockClient(createWorkerPlatformAccountLockClient(parentPort!, data.platformAccountLocks));
     installTokenUsageWorker(parentPort!);
     installOperationalLogSink(code => parentPort!.postMessage({ type: 'operational-log', code }));
-    context = createServiceContext(data.dir, data.inheritEnvironment);
+    context = createServiceContext(data.dir, data.inheritEnvironment, data.root);
     const app = createApplication(context, {
       port: data.port,
       trustedAliasPorts: data.trustedAliasPorts,

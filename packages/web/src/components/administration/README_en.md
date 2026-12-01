@@ -6,6 +6,10 @@
 
 The authoring-shell administration entry is below the sidebar guide; mode/account status is below the logo, and language is left of the top-bar theme control. Relocation does not change permissions, authentication enablement or server-side administration boundaries.
 
+## Global API keys
+
+The [global model panel](GlobalModelsPanel.tsx) is available to admins and superadmins with `models.global.manage`; the [server](../../../../server/src/features/administration/README.md#global-api-keys) enforces authorization and CSRF. Saved keys are not displayed. Leave the key field blank to retain it. The panel supports disabling or deleting a model; explicitly clearing only its key is a management API operation. After disabling, deleting, or clearing the key, users still referencing the model must reselect; already-dispatched calls cannot be recalled. If a submission outcome is unknown, reload the list to verify it rather than automatically retrying.
+
 ## Routine operations
 
 - Dashboard: read-only status and shortcuts; loaded tenant count is not described as online user count.
@@ -21,7 +25,7 @@ Reset changes the draft only; save commits. Load failure never pretends settings
 
 ## Safety boundaries
 
-Native local authentication defaults off; server requires authentication enabled offline before startup; initial administrator bootstrap still requires the offline CLI. Online backups require acknowledgement of the brief pause across all tenants and the sensitive material included. Arbitrary paths and backup downloads are not exposed. Verification establishes integrity only; generating a plan never restores data. Restoration and migration require shutdown. Server permissions, CSRF, the global quiescence barrier and job management remain unchanged.
+Native local authentication defaults off; server requires enabled authentication for normal business routes. Fresh directories may enter isolated Init; existing instances retain offline CLI bootstrap. Online backups require acknowledgement of the brief pause across all tenants and the sensitive material included. Arbitrary paths and backup downloads are not exposed. Verification establishes integrity only; generating a plan never restores data. Restoration and migration require shutdown. Server permissions, CSRF, the global quiescence barrier and job management remain unchanged.
 
 ## Verification instructions
 

@@ -1,5 +1,11 @@
 # Administration
 
+## Global API keys
+
+`models.global.manage` (admin/superadmin) protects `GET` and `POST /api/admin/global-models`, plus `PUT` and `DELETE /api/admin/global-models/:id`. The existing guarded loopback administration boundary applies in auth-off local mode. Writes use the applicable administration/session CSRF check. List includes disabled and unkeyed entries for management and returns metadata/`hasKey`, not saved keys. Creation returns 201, updates 200, and deletion 204. Blank key input retains an existing key; `clearKey` explicitly removes it. Moving a keyed entry to a different endpoint or protocol requires a different replacement key.
+
+The control plane alone writes the encrypted registry under `DATA_DIR/global-models/`. Include it in offline restore and full data-tree backups, even when using SQL; protect the matching encryption material separately. This permission does not open any tenant’s private model settings. See the [model module](../models/README.md) and [permission matrix](../../../../../docs/en/roles-permissions.md).
+
 ## Operational logs and reserved alert adapters
 
 `GET /api/admin/logs` requires `logs.read`; `GET/PUT /api/admin/log-alerts` requires

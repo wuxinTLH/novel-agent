@@ -242,6 +242,8 @@ test('existing disabled tenant data migrates by UUID hash and global auth is pre
   const relative = 'users/' + createHash('sha256').update(other).digest('hex');
   fs.mkdirSync(path.join(dataDir, relative), { recursive: true });
   fs.writeFileSync(path.join(dataDir, relative, 'models.json'), '[]');
+  const pending = JSON.stringify({ version: 1, pending: true });
+  fs.writeFileSync(path.join(dataDir, relative, 'model-settings-commit.json'), pending);
   const target = backend();
   let activated = false;
   const result = await migrateAllProfiles({
@@ -259,6 +261,7 @@ test('existing disabled tenant data migrates by UUID hash and global auth is pre
   assert.equal(result.owners.find((o) => o.ownerId === other)?.relativeDir, relative);
   const owners = target.rows.get('main')!.owners;
   assert.ok(owners.find((o) => o.ownerId === other)?.documents.some((d) => d.key === 'models.json'));
+  assert.equal(owners.find((o) => o.ownerId === other)?.documents.find((d) => d.key === 'model-settings-commit.json')?.content, pending);
   assert.ok(
     owners.find((o) => o.ownerId === GLOBAL_AUTH_OWNER)?.documents.some((d) => d.key === 'auth.json'),
   );
@@ -407,4 +410,16 @@ test('orphan tenant rejected before any SQL writes', async (t) => {
     /MAINTENANCE_UNOWNED_DIRECTORY/,
   );
   assert.equal(target.imports.length, 0);
+});
+
+test('malformed model commit barrier blocks migration before target writes without removing source', async (t) => {
+  const { dataDir } = fixture(t);
+  fs.writeFileSync(path.join(dataDir, 'projects.json'), '[]');
+  const file = path.join(dataDir, 'model-settings-commit.json');
+  fs.writeFileSync(file, '{broken');
+  const target = backend();
+  await assert.rejects(migrateAllProfiles({ dataDir, runtimeStopped: true, backend: target,
+    legacyOwnerId: owner, profileForOwner: () => 'main', activate() { assert.fail('must not activate'); } }));
+  assert.equal(target.imports.length, 0);
+  assert.equal(fs.readFileSync(file, 'utf8'), '{broken');
 });

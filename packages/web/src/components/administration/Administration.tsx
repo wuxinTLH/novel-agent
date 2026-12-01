@@ -18,6 +18,7 @@ import Modal from '../common/Modal';
 import OnlineMaintenance from './OnlineMaintenance';
 import SiteAppearancePanel from './SiteAppearancePanel';
 import OperationalLogsPanel from './OperationalLogsPanel';
+import GlobalModelsPanel from './GlobalModelsPanel';
 import { AccountAdminSettings } from '../account/AccountAdminSettings';
 import { useConfirm } from '../common/AppDialog';
 import type {
@@ -95,6 +96,7 @@ const tabPermissions: Record<Tab, Permission> = {
   backup: 'maintenance.read',
   system: 'security.read',
   appearance: 'appearance.manage',
+  globalModels: 'models.global.manage',
 };
 const tabs = [
   { id: 'overview', label: '工作台', icon: LayoutDashboard },
@@ -105,6 +107,7 @@ const tabs = [
   { id: 'backup', label: '备份与维护', icon: HardDrive },
   { id: 'system', label: '系统与安全', icon: ShieldCheck },
   { id: 'appearance', label: '站点外观', icon: LayoutDashboard },
+  { id: 'globalModels', label: '全局 API 密钥', icon: LockKeyhole },
 ] as const;
 type Tab = (typeof tabs)[number]['id'];
 const errorMessage = (error: unknown, t: Translator) => (error instanceof Error ? error.message : t("请求失败，请重试。"));
@@ -1299,6 +1302,9 @@ export default function Administration({ close, mode }: { close: () => void; mod
   const [securityDirty, setSecurityDirty] = useState(false);
   const [appearanceDirty, setAppearanceDirty] = useState(false);
   const [logsDirty, setLogsDirty] = useState(false);
+  const [globalModelsDirty, setGlobalModelsDirty] = useState(false);
+  const [globalModelsOpened, setGlobalModelsOpened] = useState(false);
+  useEffect(() => { if (tab === 'globalModels') setGlobalModelsOpened(true); }, [tab]);
   const [logsOpened, setLogsOpened] = useState(false);
   useEffect(() => { if (tab === 'logs') setLogsOpened(true); }, [tab]);
   const [appearanceOpened, setAppearanceOpened] = useState(false);
@@ -1329,7 +1335,7 @@ export default function Administration({ close, mode }: { close: () => void; mod
       wide
       close={close}
       busy={busy}
-      dirty={databaseDirty || securityDirty || appearanceDirty || logsDirty}
+      dirty={databaseDirty || securityDirty || appearanceDirty || logsDirty || globalModelsDirty}
     >
       <div className="administration-mode">
         <span className="administration-badge">{mode === 'local' ? t('本机管理模式') : t('管理员模式')}</span>
@@ -1473,6 +1479,9 @@ export default function Administration({ close, mode }: { close: () => void; mod
               <section role="tabpanel" id={`${id}-panel-logs`} aria-labelledby={`${id}-tab-logs`} hidden={tab !== 'logs'} tabIndex={0}>
                 {logsOpened && allowed('logs.read') && <OperationalLogsPanel key={`${mode}:${actor}:${session.value?.user?.id ?? 'local'}`} writable={allowed('alerts.manage')} onBusy={setBusy} onDirty={setLogsDirty} />}
               </section>
+              {allowed('models.global.manage') && <section role="tabpanel" id={`${id}-panel-globalModels`} aria-labelledby={`${id}-tab-globalModels`} hidden={tab !== 'globalModels'} tabIndex={0}>
+                {globalModelsOpened && <GlobalModelsPanel key={`${mode}:${actor}:${session.value?.user?.id ?? 'local'}`} onBusy={setBusy} onDirty={setGlobalModelsDirty} />}
+              </section>}
               <section role="tabpanel" id={`${id}-panel-appearance`} aria-labelledby={`${id}-tab-appearance`} hidden={tab !== 'appearance'} tabIndex={0}>
                 {appearanceOpened && allowed('appearance.manage') && (
                   <SiteAppearancePanel key={`${mode}:${actor}:${session.value?.user?.id ?? 'local'}`} onBusy={setBusy} onDirty={setAppearanceDirty} />

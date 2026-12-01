@@ -60,6 +60,12 @@ PUT 是严格完整替换 `{ expectedRevision, companyName, header, footer }`，
 
 主进程拥有 `DATA_DIR/site-appearance.json`，不是每租户配置或 SQL 回退；单实例临时文件、fsync 与 rename 提交，错误失败关闭。完整数据树备份包含该文件（已创建时），恢复需停服并保留控制面文件，不能只恢复业务 SQL。
 
+## 个人与全局模型服务
+
+`GET /api/models` 返回本租户的个人模型和已启用、有密钥的全局条目。全局条目标记 `scope: "global"`；响应只提供配置元数据和 `hasKey`，不返回密钥。`POST /api/models/:modelId/select` 选择全局模型时只更新本租户的活动模型 ID 和模式（初始为 live）。工作流节点和章节分析引用模型 ID，不复制密钥；全局 CRUD 走[管理面](roles-permissions.md)。
+
+`DATA_DIR/global-models/model-secrets.enc` 将元数据、修订和凭据一起加密并由主控制面单次重命名发布；租户按需解析目录。停用、清除密钥、删除或目录不可用均不会改用其他密钥；出站发送前校验共享配置修订，已发送的请求不能撤回。见[安全指南](security-hardening.md)。
+
 ## v3 关系存储与运行边界
 
 [storage-profiles 配置及安全样例](sqlconnect.md#v3-storage-profiles) 定义默认 profile、多个 MySQL / PostgreSQL / SQL Server 连接和 owner 映射。关系适配器已实现三种方言，但 **MySQL / SQL Server 当前仅有模拟适配器验证，未证明真实服务器兼容性**。旧 SQLconnect 保存 / 初始化不会迁移；v3 需停服执行 `migrate-all`，没有自动存储切换。已激活配置禁止在线修改，失败不回落旧 JSON。

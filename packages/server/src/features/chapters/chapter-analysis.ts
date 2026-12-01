@@ -4,7 +4,7 @@ import type { Project } from '../../../../../shared/types.js';
 import type { ServiceContext, FeatureService } from '../../core/context.js';
 import { createProjectOperations, inputError } from '../projects/project-operations.js';
 import { assertResolvedPublicModelUrl, buildProtocolRequest, parseProtocolResponse, type RuntimeSettings } from '../generation/engine.js';
-import { generateModelTransport, ModelTransportError, type TransportDependencies } from '../generation/model-transport.js';
+import { assertModelAdmission, generateModelTransport, ModelTransportError, type TransportDependencies } from '../generation/model-transport.js';
 import { recordTokenUsage } from '../administration/token-usage-channel.js';
 
 /** Build the complete immutable input once; never store canonical prose in the report record. */
@@ -45,9 +45,11 @@ export class ChapterAnalysisRuntime {
     if (this.active.has(project.id) || project.chapterAnalyses?.some(a => a.status === 'running'))
       throw inputError(409, 'ANALYSIS_BUSY', '当前作品已有运行中的解析。');
     this.context.platformRuntime.assertProjectIdle(project.id);
-    const selected = this.context.modelProvider.models.get(request.modelId);
+    const selected = this.context.modelProvider.profileFor(request.modelId);
     if (!selected || selected.mode !== 'live' || selected.enabled === false || !selected.apiKey)
       throw inputError(400, 'MODEL_UNAVAILABLE', '请选择已启用且配置密钥的真实模型。');
+    assertModelAdmission(this.context.modelProvider.settings);
+    assertModelAdmission(selected);
     const settings: RuntimeSettings = { ...selected };
     const { sourceChapters, prompt } = chapterAnalysisInput(project, request);
     const record: ChapterAnalysis = { id: randomUUID(), requestId: request.requestId, selection: structuredClone(request.selection),

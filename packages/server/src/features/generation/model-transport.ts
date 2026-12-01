@@ -1,7 +1,13 @@
 import type { ModelProtocol } from '../../../../../shared/types.js';
 import { modelUsage, preflightModel, type ModelRuntimeOptions, type ModelUsage } from '../../../../../shared/model-runtime.js';
 
+export function assertModelAdmission(settings: { modelAdmission?: { poisoned: boolean } }) {
+  if (settings.modelAdmission?.poisoned)
+    throw new ModelTransportError('模型配置提交失败，请停服核对后重启。', 'MODEL_SETTINGS_UNAVAILABLE', 503, false);
+}
 export interface TransportSettings extends ModelRuntimeOptions {
+  modelAdmission?: { poisoned: boolean };
+  assertCurrent?: () => void;
   baseUrl: string; model: string; apiKey: string; hasKey: boolean; mode: 'demo' | 'live'; protocol?: ModelProtocol; enabled?: boolean;
 }
 export interface TransportImage { mime: string; data: string }
@@ -26,6 +32,7 @@ const record = (v: unknown): RecordValue => v && typeof v === 'object' ? v as Re
 const tokenCount = (v: unknown): number | undefined => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : undefined;
 /** One bounded request, including the stream reader, uses the same timeout and cancellation signal. */
 export async function generateModelTransport(settings: TransportSettings, context: string, images: TransportImage[], signal: AbortSignal, deps: TransportDependencies): Promise<{ text: string; usage: ModelUsage }> {
+  assertModelAdmission(settings);
   let preflight: ReturnType<typeof preflightModel>;
   try { preflight = preflightModel(settings, context, images.length); }
   catch (error) { throw new ModelTransportError(error instanceof Error ? error.message : '模型能力预检失败。', 'MODEL_CAPABILITY_REJECTED', 400, false); }
@@ -34,6 +41,7 @@ export async function generateModelTransport(settings: TransportSettings, contex
   const { options } = preflight;
   const timed = AbortSignal.any([signal, AbortSignal.timeout(options.timeoutMs)]);
   await deps.assertUrl(settings.baseUrl);
+  assertModelAdmission(settings);
   timed.throwIfAborted();
   const request = deps.buildRequest(settings, context, images);
   request.body.stream = true;
@@ -47,6 +55,10 @@ export async function generateModelTransport(settings: TransportSettings, contex
   const at = new Date().toISOString();
   try { await deps.onAttemptStart?.(at); }
   catch { throw new ModelTransportError('Token 统计存储不可用，未发起模型请求。', 'TOKEN_USAGE_STORAGE_UNAVAILABLE', 503, false); }
+  assertModelAdmission(settings);
+  try { settings.assertCurrent?.(); }
+  catch { throw new ModelTransportError('全局模型已变更或不可用，请重新选择。', 'MODEL_UNAVAILABLE', 409, false); }
+  timed.throwIfAborted();
   let succeeded = false, input: number | undefined, output: number | undefined;
   let completedUsage: ModelUsage | undefined;
   try {

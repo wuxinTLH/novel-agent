@@ -52,6 +52,9 @@ export interface RuntimeSettings extends ModelSettings {
   enabled?: boolean;
   createdAt?: string;
   modelProfiles?: RuntimeSettings[];
+  assertCurrent?: () => void;
+  /** Shared process-local latch, retained by shallow runtime snapshots; never persisted. */
+  modelAdmission?: { poisoned: boolean };
 }
 
 export interface ImagePart {

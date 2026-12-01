@@ -1,5 +1,20 @@
 # Models
 
+## Personal and global model credentials
+
+Personal models are stored per tenant. The main control plane alone writes the separate encrypted global catalog under `DATA_DIR/global-models/`, included in full backup/restore. Administrators and superadmins manage it through the existing protected administration boundary. Signed-in users can select enabled, keyed global models in the model library or choose them for workflow nodes and chapter analysis. The user selection persists only a model ID and execution mode; neither personal nor shared keys are returned to browsers. Existing keys are not automatically shared. In the unauthenticated local mode the existing guarded loopback administrator boundary applies.
+
+Only public HTTPS destinations are accepted for shared models. Changing an existing keyed model's destination or protocol requires a replacement key. New requests using an outdated shared model revision reject before dispatch; already issued requests cannot be recalled. A removed/disabled selection stays unavailable until explicitly replaced, rather than falling back to a different key. Use provider-side limits for shared credentials; a shared key can incur charges from multiple users.
+
+`GET /api/models` and `GET /api/settings` expose personal profiles and enabled, keyed shared profiles (`scope: "global"`). Use `POST /api/models/:modelId/select` to select a shared default, and use its ID for an explicit node or chapter-analysis selection. Personal model edit/delete routes cannot edit a shared profile. The active model is the tenant’s default, not an administrator-set default for all users. See the [management API](../administration/README.md#global-api-keys) and [shared types](../../../../../shared/README.md).
+
+## Commit failure boundary
+
+Model/profile mutations first persist `model-settings-commit.json` version 1 with `pending: true` through the active document storage, then update encrypted secrets and the models document, and only then persist `pending: false`. These writes are not a cross-file/database transaction. Any commit failure restores the original in-memory profile/settings references and poisons shared model admission; new generation, direct chapter analysis and transport attempts reject before further remote admission, including after asynchronous checks. Already-sent requests have unknown outcomes and are never automatically replayed.
+
+Missing markers remain compatible with old installations; pending or malformed markers block provider startup. Stop the instance and preserve the marker, encrypted secrets, key material and model documents/SQL rows for offline reconciliation or restoration of a known coherent backup. Never delete the marker or blindly retry the API to conceal a partial commit. The marker contains no API key. This is not a power-loss durability or distributed-transaction guarantee.
+
+
 Model provider integration and model configuration routes live here.
 
 Runtime fields are defined in `shared/model-runtime.ts`. Optional fields preserve old stored profiles; defaults are temperature 0.8, maxOutputTokens 6000, timeoutMs 180000, contextWindow 128000, vision true, maxImages 4. Responses/Anthropic omit temperature unless explicitly configured, preserving their previous request shape. Prices are per one million tokens in one user-selected currency; missing prices mean unknown, zero means free.

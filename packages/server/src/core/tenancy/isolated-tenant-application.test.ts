@@ -9,6 +9,7 @@ import express from 'express';
 import { installOperationalLogSink } from '../logger.js';
 import sharp from 'sharp';
 import { AuthService } from '../../features/auth/auth.js';
+import { createGlobalModelRegistry } from '../../features/models/global-models.js';
 import {
   createIsolatedTenantApplication,
   type IsolatedTenantService,
@@ -344,6 +345,51 @@ test('independent tenant runtimes are concurrently responsive and a poisoned wor
   assert.equal(good.status, 200);
   assert.equal(f.tenant.contexts.get(a), ra);
   assert.equal(ra.state, 'failed');
+});
+
+test('two isolated workers see shared metadata but only own personal models and selection', async (t) => {
+  const f = await fixture(t, true);
+  const a = '11111111-1111-4111-8111-111111111111';
+  const b = '22222222-2222-4222-8222-222222222222';
+  f.auth.resolve = async (req) => {
+    const id = req.get('x-test-owner');
+    return id === a || id === b ? { id, role: 'writer', username: 'writer', disabled: false, createdAt: '', csrfToken: 'test' } : null;
+  };
+  f.auth.requireCsrf = (req) => req.get('x-csrf-token') === 'test';
+  const registry = createGlobalModelRegistry(f.dir);
+  const shared = registry.save({ name: 'Shared fixture', baseUrl: 'https://models.example.com/v1', model: 'stub', apiKey: 'global-dummy-credential' });
+  const headers = async (id: string) => {
+    const identity = { 'x-test-owner': id, 'x-csrf-token': 'test' };
+    const health = await f.request('GET', '/api/health', undefined, identity);
+    assert.equal(health.status, 200);
+    return { ...identity, 'x-platform-csrf': health.body.platform.csrfToken, 'content-type': 'application/json' };
+  };
+  const ah = await headers(a), bh = await headers(b);
+  const personal = await f.request('POST', '/api/models', Buffer.from(JSON.stringify({ name: 'A personal', baseUrl: 'https://personal.example.com/v1', model: 'stub', apiKey: 'personal-dummy-credential' })), ah);
+  assert.equal(personal.status, 201);
+  const other = await f.request('GET', '/api/models', undefined, bh);
+  assert.equal(other.status, 200);
+  assert.ok(other.body.some((model: { id: string; scope?: string }) => model.id === shared.id && model.scope === 'global'));
+  assert.ok(!other.body.some((model: { id: string }) => model.id === personal.body.id));
+  assert.doesNotMatch(other.bytes.toString(), /dummy-credential/);
+  assert.equal((await f.request('DELETE', '/api/models/' + personal.body.id, undefined, bh)).status, 404);
+  assert.equal((await f.request('DELETE', '/api/models/' + shared.id, undefined, bh)).status, 403);
+  assert.equal((await f.request('PATCH', '/api/models/' + shared.id, Buffer.from('{}'), bh)).status, 403);
+  assert.equal((await f.request('POST', '/api/models/' + shared.id + '/select', Buffer.from('{}'), { ...bh, 'x-platform-csrf': '' })).status, 403);
+  const selected = await f.request('POST', '/api/models/' + shared.id + '/select', Buffer.from('{}'), bh);
+  assert.equal(selected.status, 200);
+  assert.equal(selected.body.activeModelId, shared.id);
+  assert.doesNotMatch(selected.bytes.toString(), /dummy-credential/);
+  assert.notEqual((await f.request('GET', '/api/settings', undefined, ah)).body.activeModelId, shared.id);
+  const tampered = await f.request('PUT', '/api/settings', Buffer.from(JSON.stringify({ mode: 'live', activeModelId: shared.id, baseUrl: 'https://untrusted.example.com', model: 'tampered' })), bh);
+  assert.equal(tampered.status, 403);
+  const malformed = await f.request('POST', '/api/models', Buffer.from('malformed-dummy-credential'), ah);
+  assert.equal(malformed.status, 400);
+  assert.doesNotMatch(malformed.bytes.toString(), /dummy-credential/);
+  registry.delete(shared.id);
+  const unavailable = await f.request('GET', '/api/settings', undefined, bh);
+  assert.equal(unavailable.body.activeModelId, shared.id);
+  assert.equal(unavailable.body.hasKey, false);
 });
 
 test('startup failures stay poisoned and shutdown service failures are sanitized', async (t) => {

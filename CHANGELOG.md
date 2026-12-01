@@ -1,6 +1,14 @@
-# 更新记录
+# 更新记录 / Changelog
 
-## 未发布 / Unreleased — 首次初始化与回归修复
+当前分支尚未打标签的变更记在「未发布」；已发布版本保留历史。Branch changes are listed under Unreleased until tagged; released entries are retained as history.
+
+## 未发布 / Unreleased — 模型密钥、应用安全与首次初始化
+
+- 管理员和超管可在管理控制台配置全局模型 API Key。用户可查看全局模型信息、选择使用，但不可编辑或删除；个人模型与密钥继续按用户隔离，接口不返回密钥明文。
+- **English:** Administrators can configure shared model credentials. Users can view and select published models but cannot modify or delete them; personal model credentials remain tenant-scoped and secret values are never returned.
+
+- 新增证据化功能与高保障安全差距台账，区分应用修复、未接通能力与必须外部验收的控制；本轮重点整改敏感因素变更重验、保留审计完整性、审计前资源准入和秘密/模型配置持久化故障边界，结果以本轮验证记录为准，不宣称达到等保四级。
+- **English:** Add an evidence-led functionality/security gap register, distinguishing application remediation, unavailable integrations and external acceptance duties. Focus on fresh proof for recovery-factor changes, retained audit integrity, pre-audit resource admission and secret/model commit failure boundaries; actual verification is recorded separately and is not an MLPS Level 4 compliance claim.
 
 - Init 手机号改为国家区号与本地号码分开输入，支持中国大陆 +86 与 NANP +1 的对应校验并提交 E.164；新增显式 JSON / SQL 待用连接配置步骤，SQL 配置保存不等于建表或激活，测试页全程仅内存模拟。
 - **English:** Init separates calling codes and national phone digits with +86/+1-specific validation, and adds explicit JSON or deferred SQL connection setup. Saving SQL settings does not initialize schemas or activate SQL storage; the demo remains memory-only.
@@ -16,7 +24,7 @@
 - 修复守护启动通知期间同步停止仍创建子进程的竞态，补充真实进程标记回归及可复用隔离核心冒烟脚本。
 - 修复管理页首次加载日志配置时丢失 tab 键盘焦点；忙碌期间仍禁止切换与关闭，补充延迟请求浏览器回归。
 - 源进程 API 集成测试在关闭 tsx 缓存时复现 6 秒监听前超时，启动期限改为引用生产守护的 60 秒策略，保留业务断言并增加安全失败诊断；不宣称生产启动性能已优化。
-- 本轮不推送或替换 Release；实际验证见[验证记录](docs/release-validation-v0.0.5a.md)。
+- 分支变更不代表更新版本标签或 Release；实际验证见[验证记录](docs/release-validation-v0.0.5a.md)。
 
 **English:** Unreleased regression fixes preserve creative planning under large local evidence, fail closed while a timed-out alert transport remains active, and prevent spawning a core after synchronous shutdown during its starting notification. Administration tabs retain keyboard focus during initial alert reads while busy navigation and close locks remain enforced. Model-stub tests now isolate their usage ledgers. A reproduced pre-listen cold-tsx timeout now uses the existing production 60-second readiness policy in the source integration fixture, with safe diagnostics and unchanged business assertions; this is not a production startup optimization. No new release publication is performed.
 
@@ -89,6 +97,8 @@
 
 ## English unreleased summary
 
+- **Current branch:** Add per-user model credential isolation and a read-only shared model catalog with administrator-only management. Add fresh password checks for account-factor changes, retained audit validation, bounded request admission and fail-closed model settings commits. A fresh Server directory offers owner-token Init, with a memory-only demo, regional phone validation and deferred SQL configuration. See the [current validation record](docs/release-validation-v0.0.5a.md).
+
 - **Current v0.0.5a refresh:** optional super novel chain adds local world import/context retrieval and explicit outline/conflict/foreshadow/planning/writer/review stages without migrating defaults. Production/Docker use bounded core supervision, no startup-error loop, lock deletion or business replay; Compose avoids unlimited outer restarts. Only v0.0.5a is replaced, keeping package 0.0.5-a and every other release untouched. See the current validation report for actual checks and limitations.
 
 - **Operational logs and alerts:** administrator/superadmin-only sanitized log viewer, severity/category/time/search filters and pagination. Revision-protected alert policy supports warning/error thresholds, categories and cooldown; reserved WeChat/Feishu/DingTalk/WeCom adapters are disabled/unavailable by default, with no real vendor delivery claim.
@@ -115,7 +125,9 @@ This is a maintained English summary of unreleased changes, not a translation of
 
 **Validation boundaries:** local tests and browser stubs do not establish real paid-provider, platform review, SMTP/OIDC/Turnstile, proxy or vendor-database acceptance. MySQL/SQL Server are simulated-only; historical PostgreSQL v2 success is not v3 proof. The [benchmark report](scripts/benchmark-storage-report.md) retains historical simulated four-permit results (eight owners about 254–261 vs 64–66 ops/s; no SQL/network/disk evidence). Single-instance/local-loopback-or-server-HTTPS restrictions, partial localization, absent OS-level file isolation and non-atomic cross-database recovery remain explicit. See the [English acceptance record](docs/en/acceptance-checklist.md).
 
-## 未发布
+## 早期开发记录 / Historical development notes
+
+以下保留原轮次记录，其中的状态和兼容限制不代表当前分支。
 
 - **更新日志集中**：版本更新记录与发布说明仅保留在本 CHANGELOG 与 [GitHub Releases](https://github.com/wuxinTLH/novel-agent/releases)；README 入口保留功能使用说明，不再按版本重复展示更新日志，移除独立发布说明并修复引用。
 - **Docker 更新**：构建与运行阶段统一使用项目推荐的 Node.js 24.22.2，保留非 root 运行及 CoreModel 安全边界。

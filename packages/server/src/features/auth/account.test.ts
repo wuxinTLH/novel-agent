@@ -131,6 +131,110 @@ async function setup(
     },
   };
 }
+for (const securityProfile of ['local', 'server'] as const) {
+  test('sensitive factor changes require current password in ' + securityProfile, async () => {
+    const s = await setup(undefined, undefined, securityProfile);
+    try {
+      await s.configure();
+      const original = fs.readFileSync(path.join(s.dir, 'auth.json'), 'utf8');
+      for (const currentPassword of [undefined, 'wrong password']) {
+        for (const [route, body] of [
+          ['/account/email', { email: 'new@example.com', currentPassword }],
+          ['/account/phone/request', { phone: '+15552345678', currentPassword }],
+        ] as const) {
+          const r = await s.request(route, 'POST', body, s.admin.cookie, s.admin.csrf);
+          assert.equal(r.status, 401);
+          assert.deepEqual(await r.json(), { error: 'AUTH_PASSWORD_INCORRECT' });
+        }
+      }
+      assert.equal(s.mail.length, 0);
+      assert.equal(s.sms.length, securityProfile === 'server' ? 1 : 0);
+      assert.equal(fs.readFileSync(path.join(s.dir, 'auth.json'), 'utf8'), original);
+    } finally { await s.close(); }
+  });
+}
+test('email proof is session-bound, rejects legacy tokens and revokes all credentials on success', async () => {
+  const s = await setup(undefined, undefined, 'server');
+  try {
+    await s.configure();
+    const other = await s.login();
+    assert.equal((await s.request('/account/email', 'POST', { email: 'new@example.com', currentPassword: password }, s.admin.cookie, s.admin.csrf)).status, 202);
+    const token = s.mail.at(-1)!.token;
+    assert.equal((await s.request('/account/email/complete', 'POST', { token }, other.cookie, other.csrf)).status, 400);
+    const state = (s.service as unknown as { state: AuthDocument }).state;
+    const entry = state.account!.tokens.find((t) => t.kind === 'email')!;
+    const binding = entry.payload.binding;
+    delete entry.payload.binding;
+    assert.equal((await s.request('/account/email/complete', 'POST', { token }, s.admin.cookie, s.admin.csrf)).status, 400);
+    entry.payload.binding = binding;
+    assert.equal((await s.request('/account/email/complete', 'POST', { token }, s.admin.cookie, s.admin.csrf)).status, 200);
+    const saved = JSON.parse(fs.readFileSync(path.join(s.dir, 'auth.json'), 'utf8')) as AuthDocument;
+    assert.equal(saved.sessions.length, 0);
+    assert.equal(saved.refreshFamilies!.length, 0);
+    assert.equal((await s.request('/account', 'GET', undefined, other.cookie)).status, 401);
+    assert.equal(saved.account!.profiles[0].email, 'new@example.com');
+  } finally { await s.close(); }
+});
+for (const mutation of ['password', 'role', 'profile', 'session', 'user'] as const) {
+  test('email challenge rejects changed ' + mutation + ' without profile commit', async () => {
+    const s = await setup();
+    try {
+      await s.configure();
+      assert.equal((await s.request('/account/email', 'POST', { email: 'new@example.com', currentPassword: password }, s.admin.cookie, s.admin.csrf)).status, 202);
+      const state = (s.service as unknown as { state: AuthDocument }).state;
+      if (mutation === 'password') state.users[0].passwordHash += '0';
+      if (mutation === 'role') state.users[0].role = 'writer';
+      if (mutation === 'profile') state.account!.profiles.push({ userId: state.users[0].id, email: 'original@example.com', verified: true, phoneVerified: false, lastCounter: -1, recoveryHashes: [] });
+      if (mutation === 'session') state.sessions = [];
+      if (mutation === 'user') {
+        state.users.push({ ...state.users[0], id: 'other-user', username: 'other' });
+        state.sessions[0].userId = 'other-user';
+      }
+      const before = JSON.stringify(state.account!.profiles);
+      const r = await s.request('/account/email/complete', 'POST', { token: s.mail.at(-1)!.token }, s.admin.cookie, s.admin.csrf);
+      assert.ok([400, 401].includes(r.status));
+      assert.equal(JSON.stringify((s.service as unknown as { state: AuthDocument }).state.account!.profiles), before);
+    } finally { await s.close(); }
+  });
+}
+test('password verification rechecks authorization after asynchronous scrypt before delivery', async () => {
+  const s = await setup();
+  try {
+    await s.configure();
+    const service = s.service as unknown as { session: (...args: unknown[]) => unknown; state: AuthDocument };
+    const original = service.session.bind(service);
+    let checks = 0;
+    service.session = (...args) => {
+      // Initial self, binding and verifier checks precede scrypt. The next self
+      // check happens only after derive resolves; model a concurrent revocation.
+      if (++checks === 7) service.state.sessions = [];
+      return original(...args);
+    };
+    const before = JSON.stringify(service.state.account);
+    const response = await s.request('/account/email', 'POST', { email: 'new@example.com', currentPassword: password }, s.admin.cookie, s.admin.csrf);
+    assert.equal(response.status, 401);
+    assert.equal(checks, 7);
+    assert.equal(s.mail.length, 0);
+    assert.equal(JSON.stringify(service.state.account), before);
+  } finally { await s.close(); }
+});
+test('email delivery await rechecks profile and invalidates stale challenge', async () => {
+  let entered!: () => void, release!: () => void;
+  const pending = new Promise<void>((r) => { entered = r; });
+  const gate = new Promise<void>((r) => { release = r; });
+  const s = await setup(undefined, async () => { entered(); await gate; });
+  try {
+    await s.configure();
+    const response = s.request('/account/email', 'POST', { email: 'new@example.com', currentPassword: password }, s.admin.cookie, s.admin.csrf);
+    await pending;
+    const state = (s.service as unknown as { state: AuthDocument }).state;
+    state.account!.profiles.push({ userId: state.users[0].id, email: 'original@example.com', verified: true, phoneVerified: false, lastCounter: -1, recoveryHashes: [] });
+    release();
+    assert.equal((await response).status, 401);
+    assert.equal((s.service as unknown as { state: AuthDocument }).state.account!.tokens.filter((t) => t.kind === 'email').length, 0);
+    assert.equal((await s.request('/account/email/complete', 'POST', { token: s.mail.at(-1)!.token }, s.admin.cookie, s.admin.csrf)).status, 400);
+  } finally { release(); await s.close(); }
+});
 test('public registration and recovery accept generically on mail failure and revoke uncertain tokens', async () => {
   let failDelivery = false;
   const s = await setup(undefined, async () => {
@@ -141,7 +245,7 @@ test('public registration and recovery accept generically on mail failure and re
     const email = await s.request(
       '/account/email',
       'POST',
-      { email: 'admin@example.com' },
+      { email: 'admin@example.com', currentPassword: password },
       s.admin.cookie,
       s.admin.csrf,
     );
@@ -153,6 +257,7 @@ test('public registration and recovery accept generically on mail failure and re
       s.admin.cookie,
       s.admin.csrf,
     );
+    Object.assign(s.admin, await s.login());
     failDelivery = true;
     const p = await s.pre();
     for (const address of ['admin@example.com', 'missing@example.com']) {
@@ -199,7 +304,7 @@ test('public registration and recovery accept generically on mail failure and re
     );
     // Authenticated email updates still surface delivery failures to their owner.
     assert.equal(
-      (await s.request('/account/email', 'POST', { email: 'new@example.com' }, s.admin.cookie, s.admin.csrf))
+      (await s.request('/account/email', 'POST', { email: 'new@example.com', currentPassword: password }, s.admin.cookie, s.admin.csrf))
         .status,
       503,
     );
@@ -229,7 +334,7 @@ test('server policy covers registration and recovery without consuming reset tok
       400,
     );
     assert.equal(s.mail.length, 0);
-    await s.request('/account/email', 'POST', { email: 'admin@example.com' }, s.admin.cookie, s.admin.csrf);
+    await s.request('/account/email', 'POST', { email: 'admin@example.com', currentPassword: password }, s.admin.cookie, s.admin.csrf);
     await s.request(
       '/account/email/complete',
       'POST',
@@ -351,7 +456,7 @@ test('registration and verified email recovery tokens are hashed, expiring, sing
         await s.request(
           '/account/email',
           'POST',
-          { email: 'admin@example.com' },
+          { email: 'admin@example.com', currentPassword: password },
           s.admin.cookie,
           s.admin.csrf,
         )
@@ -421,7 +526,7 @@ test('email replacement revokes reset link for previously verified address', asy
     const p = await s.pre();
     const sendEmail = async (address: string) => {
       assert.equal(
-        (await s.request('/account/email', 'POST', { email: address }, s.admin.cookie, s.admin.csrf)).status,
+        (await s.request('/account/email', 'POST', { email: address, currentPassword: password }, s.admin.cookie, s.admin.csrf)).status,
         202,
       );
       assert.equal(
@@ -443,6 +548,7 @@ test('email replacement revokes reset link for previously verified address', asy
       202,
     );
     const oldReset = s.mail.at(-1)!.token;
+    Object.assign(s.admin, await s.login());
     await sendEmail('new@example.com');
     assert.equal(
       (
@@ -829,6 +935,39 @@ test('server password, SMS and TOTP chain never issues an intermediate session',
     await s.close();
   }
 });
+test('phone challenge rejects another session and legacy proof then revokes all credentials', async () => {
+  const s = await setup(undefined, undefined, 'server');
+  try {
+    s.advance(60001);
+    const other = await s.login();
+    s.advance(60001);
+    const requested = await s.request('/account/phone/request', 'POST', { phone: '+15552345678', currentPassword: password }, s.admin.cookie, s.admin.csrf);
+    assert.equal(requested.status, 202);
+    const challenge = requested.headers.getSetCookie().find((v) => v.startsWith('novel_phone_sms='))!.split(';')[0];
+    const body = { code: s.sms.at(-1)!.code };
+    assert.equal((await s.request('/account/phone/verify', 'POST', body, other.cookie + '; ' + challenge, other.csrf)).status, 401);
+    const state = (s.service as unknown as { state: AuthDocument }).state;
+    const entry = state.account!.tokens.find((t) => t.kind === 'sms-phone')!;
+    const binding = entry.payload.binding;
+    delete entry.payload.binding;
+    assert.equal((await s.request('/account/phone/verify', 'POST', body, s.admin.cookie + '; ' + challenge, s.admin.csrf)).status, 401);
+    entry.payload.binding = binding;
+    assert.equal((await s.request('/account/phone/verify', 'POST', body, s.admin.cookie + '; ' + challenge, s.admin.csrf)).status, 200);
+    const saved = JSON.parse(fs.readFileSync(path.join(s.dir, 'auth.json'), 'utf8')) as AuthDocument;
+    assert.equal(saved.sessions.length, 0);
+    assert.equal(saved.refreshFamilies!.length, 0);
+    assert.equal(saved.account!.profiles[0].phone, '+15552345678');
+  } finally { await s.close(); }
+});
+test('current password attempts remain rate bounded without delivering email', async () => {
+  const s = await setup(undefined, undefined, 'server');
+  try {
+    await s.configure();
+    for (let i = 0; i < 10; i++) assert.equal((await s.request('/account/email', 'POST', { email: 'new@example.com', currentPassword: 'wrong' }, s.admin.cookie, s.admin.csrf)).status, 401);
+    assert.equal((await s.request('/account/email', 'POST', { email: 'new@example.com', currentPassword: password }, s.admin.cookie, s.admin.csrf)).status, 429);
+    assert.equal(s.mail.length, 0);
+  } finally { await s.close(); }
+});
 test('phone binding and credential revocation commit atomically on persistence failure', async () => {
   let stored: AuthDocument | null = null;
   const readStored = (): AuthDocument | null => stored;
@@ -845,7 +984,7 @@ test('phone binding and credential revocation commit atomically on persistence f
   try {
     const original = JSON.stringify(stored);
     s.advance(60001);
-    const request = await s.request('/account/phone/request', 'POST', { phone: '+15552345678' },
+    const request = await s.request('/account/phone/request', 'POST', { phone: '+15552345678', currentPassword: password },
       s.admin.cookie, s.admin.csrf);
     assert.equal(request.status, 202);
     const phoneCookie = request.headers.getSetCookie().find((v) => v.startsWith('novel_phone_sms='))!.split(';')[0];

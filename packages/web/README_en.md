@@ -4,6 +4,12 @@
 
 npm workspace package: `space.syjx.agent.novel.web`. This package owns the React UI, browser interactions and theme loading. Server implementation belongs to a different workspace and is not imported directly by the frontend.
 
+## Model library and account security
+
+The [model library](src/components/settings/ModelSettingsPanel.tsx) distinguishes editable personal models from read-only global models maintained in the [administration console](src/components/administration/README_en.md#global-api-keys). Enabled, keyed global models can be selected as the user’s default, for a specific workflow node or for chapter analysis. A node that inherits the default uses the current user’s selection, not a site-wide enforced setting. Saved keys are never returned to the browser. If a selection becomes unavailable, choose a replacement; the client does not silently substitute another model.
+
+[Account settings](src/components/account/AccountSettings.tsx) requires the current password to start an email change or phone binding. Successful changes revoke old sessions. See the [authentication contract](../server/src/features/auth/README.md#integration-contracts).
+
 ## Source layers
 
 - [Entry point](src/main.tsx): React mounting, confirmation provider, authentication gate and global styles.

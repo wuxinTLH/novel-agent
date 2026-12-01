@@ -22,6 +22,7 @@ import {
   type StepGenerationContext,
 } from '../../../../../shared/types.js';
 import type { RuntimeSettings } from './engine.js';
+import { assertModelAdmission } from './model-transport.js';
 import { downstreamIds, orderedSteps, upstreamIds, validateGraph } from '../workflow/workflow-graph.js';
 
 export class GenerationError extends Error {
@@ -156,10 +157,12 @@ export function isWriter(step: Step): boolean {
 }
 export function settingsForStep(step: Step, settings: RuntimeSettings): RuntimeSettings {
   if (isLocalWorkflowStep(step)) return settings;
+  assertModelAdmission(settings);
   const chosen = step.modelId
     ? settings.modelProfiles?.find((profile) => profile.id === step.modelId)
     : settings;
   if (!chosen) throw new GenerationError(`节点「${step.title}」指定的模型不存在。`, 400, 'MODEL_UNAVAILABLE');
+  assertModelAdmission(chosen);
   // The global execution intent wins over the persisted per-profile mode.
   const selected = { ...chosen, mode: settings.mode };
   if (selected.enabled === false)

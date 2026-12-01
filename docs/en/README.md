@@ -48,6 +48,10 @@ Already-English references remain canonical rather than duplicating identical En
 - [Storage admission benchmark](../../scripts/benchmark-storage-report.md): existing English **historical SIMULATED** measurements, original numbers retained. No real SQL/network/disk performance claim; live PostgreSQL v3 acceptance was skipped without credentials/opt-in.
 - [English unreleased changelog summary](../../CHANGELOG.md#english-unreleased-summary): current feature themes and explicit validation boundaries. Chinese historical release entries remain intact rather than being presented as newly verified results.
 
+## Current branch documentation
+
+See the [model and data safety guide](user-guide.md#models-and-data-safety) for personal versus shared credentials, the [role matrix](roles-permissions.md) for administrative permissions, and the [application security gap register](../security-gap-assessment.md) for remaining controls and evidence. Branch updates do not change the existing prerelease artifacts.
+
 ## Current v0.0.5a release scope
 
 Target tag `v0.0.5a` uses package SemVer `0.0.5-a`. The [chapter-analysis guide](chapter-analysis.md) ([中文](../chapter-analysis.md)) covers explicit live-model analysis of manual ranges/latest N chapters, independently persisted reports and no manuscript mutation. The [current user-guide increment](user-guide.md#v005a-analysis-and-current-increment) also covers expanded Chinese/English fixed UI copy, project-card deletion with optional preserved unknown publication evidence, collapsible long-text review, chapter-continuity invalidation, fixed UTC+8 timestamp display and configurable application log timezone. [Token usage](token-usage.md) ([中文](../token-usage.md)) explains admin/superadmin-only control-plane statistics, UTC date buckets, estimates and privacy limits.
@@ -62,4 +66,4 @@ The [deployment guide](user-guide.md#separate-builds-and-same-origin-deployment)
 
 The initial Git-tracked Markdown inventory contained **35 files**: three root/language READMEs, changelog, eight guides in docs, 20 package READMEs, the theme README, one benchmark report and one shared scheduler guide. Chinese-first documents receive a sibling English file or an English counterpart here; existing substantial English documents are indexed rather than duplicated. The changelog receives a meaningful English unreleased summary rather than translating all historical entries. New English files join the inventory once staged/committed; the working-tree inventory must include them when checking coverage.
 
-No source code is changed by this documentation pass. Existing Chinese content and concurrent changes are preserved except explicit corrections of stale current-behavior claims. No commit/push or live platform/database/model acceptance is implied. For current validation, run the documented local checks on your actual tree and separately arrange authorized real-service acceptance.
+Documentation covers the current source branch unless explicitly marked as release history. A branch push does not update Release artifacts or validate live platforms, databases, or model providers. For current validation, run the documented local checks on your actual tree and separately arrange authorized real-service acceptance.

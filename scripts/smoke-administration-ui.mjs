@@ -152,7 +152,7 @@ try {
 
   stage = 'keyboard tab accessibility and unconfigured users explanation';
   const tabs = dialog.getByRole('tab');
-  assert.equal(await tabs.count(), 8);
+  assert.equal(await tabs.count(), 9);
   await dialog.getByRole('tab', { name: '站点外观', exact: true }).waitFor();
   const checkTab = async (tab) => {
     assert.equal(await tab.getAttribute('aria-selected'), 'true');
@@ -163,7 +163,7 @@ try {
     const panel = page.locator(`[id="${panelId}"]`);
     assert.equal(await panel.getAttribute('role'), 'tabpanel');
     assert.equal(await panel.getAttribute('aria-labelledby'), await tab.getAttribute('id'));
-    assert.equal(await panel.isVisible(), true);
+    await panel.waitFor({ state: 'visible' });
     assert.equal(
       await tabs.evaluateAll((elements) => elements.filter((element) => element.tabIndex === 0).length),
       1,
@@ -204,6 +204,10 @@ try {
     .waitFor();
   assert.equal(await dialog.getByRole('button', { name: '创建账号', exact: true }).count(), 0);
   await users.press('End');
+  const globalModels = dialog.getByRole('tab', { name: '全局 API 密钥', exact: true });
+  await checkTab(globalModels);
+  await dialog.getByText('尚未配置全局模型。', { exact: true }).waitFor();
+  await globalModels.press('ArrowLeft');
   const appearance = dialog.getByRole('tab', { name: '站点外观', exact: true });
   await checkTab(appearance);
   await appearance.press('ArrowLeft');
@@ -212,8 +216,8 @@ try {
   await system.press('Home');
   await checkTab(overview);
   await overview.press('ArrowLeft');
-  await checkTab(appearance);
-  await appearance.press('ArrowRight');
+  await checkTab(globalModels);
+  await globalModels.press('ArrowRight');
   await checkTab(overview);
 
   stage = 'operational logs and reserved alert policy';

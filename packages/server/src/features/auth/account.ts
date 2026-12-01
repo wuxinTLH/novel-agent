@@ -34,6 +34,7 @@ export interface AccountHost {
   decrypt(value: string): string;
   prelogin(req: Request): boolean;
   self(req: Request): { user: { id: string } };
+  verifyCurrentPassword(req: Request, value: unknown): Promise<void>;
   admin(req: Request, permission: 'security.read' | 'security.manage'): void;
   rate(req: Request, key: string): void;
   turnstile(value: unknown): Promise<void>;
@@ -153,6 +154,19 @@ export class AccountExtension {
   }
   private profile(id: string) {
     return this.state().profiles.find((p) => p.userId === id);
+  }
+  /** Bind proof to the exact credential, authorization, original profile and browser session. */
+  private changeBinding(req: Request, id: string): string {
+    const user = this.h.read().users.find((u) => u.id === id && !u.disabled);
+    if (!user || this.h.self(req).user.id !== id) return fail(401, 'AUTH_PASSWORD_INCORRECT');
+    return hash(JSON.stringify([id, user.passwordHash, user.role, this.profile(id) ?? null,
+      hash(this.h.cookie(req, 'novel_session'))]));
+  }
+  private async authorizeChange(req: Request, id: string, value: unknown): Promise<string> {
+    const binding = this.changeBinding(req, id);
+    await this.h.verifyCurrentPassword(req, value);
+    if (binding !== this.changeBinding(req, id)) fail(401, 'AUTH_PASSWORD_INCORRECT');
+    return binding;
   }
   private smsTransport(): SmsTransport {
     if (!this.h.sms) fail(503, 'ACCOUNT_SMS_UNAVAILABLE');
@@ -336,13 +350,24 @@ export class AccountExtension {
       router.post('/account/phone/request', async (req, res) => {
         const id = h.self(req).user.id;
         h.rate(req, `phone:${id}`);
-        const { phone, turnstileToken } = z.object({ phone: phoneInput,
-          turnstileToken: z.string().optional() }).strict().parse(req.body);
+        const { phone, turnstileToken, currentPassword } = z.object({ phone: phoneInput,
+          currentPassword: z.unknown().optional(), turnstileToken: z.string().optional() }).strict().parse(req.body);
+        const binding = await this.authorizeChange(req, id, currentPassword);
         this.smsTransport();
         await h.turnstile(turnstileToken);
+        if (binding !== this.changeBinding(req, id)) fail(401, 'AUTH_PASSWORD_INCORRECT');
         if (this.state().profiles.some((p) => p.userId !== id && p.phone === phone))
           fail(409, 'ACCOUNT_PHONE_UNAVAILABLE');
-        await this.sendSms(req, res, 'sms-phone', phone, { userId: id }, 'novel_phone_sms', 'register');
+        await this.sendSms(req, res, 'sms-phone', phone, { userId: id, binding }, 'novel_phone_sms', 'register');
+        try {
+          if (binding !== this.changeBinding(req, id)) fail(401, 'AUTH_PASSWORD_INCORRECT');
+        } catch (error) {
+          const a = this.state();
+          this.save({ ...a, tokens: a.tokens.filter((t) => t.kind !== 'sms-phone' ||
+            t.userId !== id || t.payload.binding !== binding) });
+          h.setCookie(res, 'novel_phone_sms', '', 0);
+          throw error;
+        }
         res.status(202).json({ ok: true });
       });
       router.post('/account/phone/verify', (req, res) => {
@@ -351,7 +376,7 @@ export class AccountExtension {
         const { code } = z.object({ code: smsCodeInput }).strict().parse(req.body);
         const raw = h.cookie(req, 'novel_phone_sms');
         const t = this.challenge(raw, 'sms-phone');
-        if (!t || t.userId !== id || this.state().profiles.some((p) =>
+        if (!t || t.userId !== id || t.payload.binding !== this.changeBinding(req, id) || this.state().profiles.some((p) =>
           p.userId !== id && p.phone === t.payload.phone)) fail(401, 'ACCOUNT_SMS_FAILED');
         this.verifySms(raw, 'sms-phone', code);
         const a = this.state();
@@ -503,11 +528,20 @@ export class AccountExtension {
         this.gate('emailVerification');
         const id = h.self(req).user.id;
         h.rate(req, id);
-        const input = z.object({ email }).strict().parse(req.body);
+        const input = z.object({ email, currentPassword: z.unknown().optional() }).strict().parse(req.body);
+        const binding = await this.authorizeChange(req, id, input.currentPassword);
+        this.gate('emailVerification');
         if (this.state().profiles.some((p) => p.email === input.email && p.userId !== id))
           fail(409, 'ACCOUNT_EMAIL_UNAVAILABLE');
-        const raw = this.mint('email', id, { email: input.email });
-        await this.send(input.email, 'email', raw);
+        const raw = this.mint('email', id, { email: input.email, binding });
+        try {
+          await this.send(input.email, 'email', raw);
+          if (binding !== this.changeBinding(req, id)) fail(401, 'AUTH_PASSWORD_INCORRECT');
+        } catch (error) {
+          const a = this.state();
+          this.save({ ...a, tokens: a.tokens.filter((t) => t.hash !== hash(raw)) });
+          throw error;
+        }
         res.status(202).json({ ok: true });
       });
       router.post('/account/email/complete', (req, res) => {
@@ -515,22 +549,22 @@ export class AccountExtension {
         const id = h.self(req).user.id;
         h.rate(req, id);
         const { token } = z.object({ token: tokenInput }).strict().parse(req.body);
-        const t = this.take(token, 'email');
+        const t = this.state().tokens.find((t) => t.hash === hash(token) && t.kind === 'email' && t.expires > h.now());
         if (
-          t.userId !== id ||
+          !t || t.userId !== id || t.payload.binding !== this.changeBinding(req, id) ||
           this.state().profiles.some((p) => p.email === t.payload.email && p.userId !== id)
         )
           fail(400, 'ACCOUNT_TOKEN_INVALID');
         const a = this.state(),
           p = this.profile(id) ?? { userId: id, lastCounter: -1, recoveryHashes: [], verified: false, phoneVerified: false };
-        this.save({
+        this.saveRevokingUser(id, res, { ...h.read(), account: {
           ...a,
-          tokens: a.tokens.filter((v) => v.userId !== id || v.kind !== 'reset'),
+          tokens: a.tokens.filter((v) => v.userId !== id),
           profiles: [
             ...a.profiles.filter((p) => p.userId !== id),
-            { ...p, email: t.payload.email, verified: true },
+            { ...p, email: t!.payload.email, verified: true },
           ],
-        });
+        } });
         res.json({ ok: true });
       });
       router.post('/account/recovery', async (req, res) => {

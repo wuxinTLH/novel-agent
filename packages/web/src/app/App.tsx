@@ -67,6 +67,7 @@ import PlatformPanel from '../components/platforms/PlatformPanel';
 import type { PlatformId } from '../../../../shared/platforms';
 import { platformFromPath, platformPath } from '../hooks/platforms/platformNavigation';
 import { seedModelDisplayName } from '../hooks/platforms/modelDisplayName';
+import { isGlobalModel, isLiveModel, resolveActiveModel } from '../lib/modelProfiles';
 import GenerationModal, { type GenerationEntry } from '../components/generation/GenerationModal';
 import GenerationCandidates from '../components/generation/GenerationCandidates';
 import GenerationReviewWorkbench from '../components/generation/GenerationReviewWorkbench';
@@ -561,6 +562,19 @@ export default function App() {
       });
     return () => controller.abort();
   }, []);
+  useEffect(() => {
+    let pending: AbortController | undefined;
+    const refresh = () => {
+      pending?.abort();
+      const controller = new AbortController();
+      pending = controller;
+      void api<ModelSettings>('/settings', { signal: controller.signal, cache: 'no-store' }).then((updated) => {
+        if (!controller.signal.aborted) setSettings(updated);
+      }).catch(() => { /* A failed refresh must not replace the current selection. */ });
+    };
+    window.addEventListener('novel-global-models-changed', refresh);
+    return () => { pending?.abort(); window.removeEventListener('novel-global-models-changed', refresh); };
+  }, [settings]);
   useEffect(() => {
     if (!project || !['workflow', 'character-workflow', 'world-workflow'].includes(page)) return;
     const family = workflowFamilyForPage(page);
@@ -1499,7 +1513,7 @@ export default function App() {
         <div className="sidebar-bottom">
           <button className={page === 'settings' ? 'active' : ''} onClick={() => navigate('settings')}>
             <Sparkles size={18} /> {t('模型设置')}
-            <span className={`connection-dot ${settings.hasKey && settings.mode === 'live' ? 'live' : ''}`} />
+            <span className={`connection-dot ${settings.mode === 'live' && (settings.activeModelId ? settings.models?.some((row) => row.id === settings.activeModelId && isLiveModel(row)) : settings.hasKey) ? 'live' : ''}`} />
           </button>
           <button onClick={() => setHelp(true)}>
             <CircleHelp size={18} /> {t('使用指南')}
@@ -2206,14 +2220,14 @@ export default function App() {
                               })
                             }
                           >
-                            <option value="">{t("跟随全局模型")}</option>
+                            <option value="">{settings.activeModelId && !resolveActiveModel(settings) ? t("当前模型不可用，请选择其他模型。") : t("跟随全局模型")}</option>
                             {step.modelId && !settings.models?.some((model) => model.id === step.modelId) && (
                               <option value={step.modelId} disabled>
                                 {t("指定模型已删除，请重新选择")}</option>
                             )}
                             {(settings.models || []).map((m) => (
-                              <option key={m.id} value={m.id} disabled={!m.enabled || !m.hasKey}>
-                                {seedModelDisplayName(t, m)} · {m.model}
+                              <option key={m.id} value={m.id} disabled={!isLiveModel(m)}>
+                                {seedModelDisplayName(t, m)} · {m.model}{isGlobalModel(m) ? ` · ${t("全局模型（只读）")}` : ''}
                                 {!m.enabled ? t("（已禁用）") : !m.hasKey ? t("（未配置密钥）") : ''}
                               </option>
                             ))}

@@ -7,7 +7,7 @@
 Chapter analysis sends saved canonical chapters to the live model explicitly selected by the user and produces an independent report. It is not generation, automatic repair or candidate adoption: it does not change manuscript text, revision history, candidates, assets or publication queues, and never uploads to a publishing platform.
 
 1. Save the intended manuscript first. Unsaved editor changes and unadopted candidates are not canonical inputs.
-2. Open chapter analysis from manuscripts, choose an inclusive chapter-number range or the latest N saved chapters, and select an available live model.
+2. Open chapter analysis from manuscripts, choose an inclusive chapter-number range or the latest N saved chapters, and select an available live model: either a personal profile or an administrator-provided shared model. The server uses the shared key without exposing it; explicitly reselect if the model is revoked.
 3. Check the scope/model and explicitly start. This sends chapter content to that provider and may incur charges. Selecting a scope, opening the panel or reading an existing report should not call the model.
 4. Check status and read the completed report. Reports persist independently and can be reopened without another paid request. Later manuscript edits do not update an old report; compare its source chapter revisions before relying on it.
 

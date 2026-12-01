@@ -26,6 +26,7 @@ Weights are display/sort metadata, **not permission inheritance**. Operations ha
 | `maintenance.read`, `maintenance.backup`, `maintenance.validate` | ✓ | ✓ | ✓ | — |
 | `maintenance.restorePlan`, `maintenance.cancel`, `maintenance.commands` | ✓ | ✓ | — | — |
 | `appearance.manage` (Header / Footer site appearance) | ✓ | ✓ | — | — |
+| `models.global.manage` (application-wide shared model configuration) | ✓ | ✓ | — | — |
 | `usage.read` (aggregate Token usage metadata only) | ✓ | ✓ | — | — |
 | `logs.read`, `alerts.manage` (operational logs and alert configuration) | ✓ | ✓ | — | — |
 | `security.read` | ✓ | ✓ | — | — |
@@ -42,6 +43,12 @@ The online-maintenance component's optional `role` supports local/legacy superad
 ## Site appearance and public reads
 
 `appearance.manage` protects both administrative appearance reads and writes, for `superadmin` / `admin` only. `GET /api/site-appearance` (including HEAD) intentionally exposes nonsecret appearance, not anonymous management privileges or any relaxation of other APIs' session/tenant boundaries. Settings are application-global: operations/writers can see saved navigation appearance, but cannot manage it. See [site appearance](site-appearance.md) for fields and backup rules.
+
+## Global model management
+
+`models.global.manage` protects `GET /api/admin/global-models` (list), `POST` at the same path (create), and `PUT` (update) and `DELETE` (delete) at `/api/admin/global-models/:id`. Only superadmins and admins can use these management endpoints. With authentication disabled, the existing local administrator checks still apply. Writes require the applicable CSRF token in either mode. List and save responses never return plaintext API keys. This permission does not grant access to another tenant’s private model configuration.
+
+All signed-in roles can manage personal models in their own tenant and use enabled global models with a configured key as their active model or for workflow nodes and chapter analysis. Global entries are read-only through personal model endpoints; selection neither copies the key nor changes a site-wide default. Disabling, clearing the key, or deleting an entry does not cause existing references to fall back to another model or key. Anonymous server requests cannot list or select global models.
 
 ## Maintenance boundaries
 

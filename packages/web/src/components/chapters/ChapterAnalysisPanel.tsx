@@ -4,6 +4,7 @@ import { chapterAnalysisSelectionSchema, type ChapterAnalysis, type ChapterAnaly
 import { api, ApiError } from '../../services/api';
 import { useLocale } from '../../locals/useLocale';
 import { formatDateTime } from '../../lib/dateTime';
+import { defaultAnalysisModelId, isGlobalModel, isLiveModel } from '../../lib/modelProfiles';
 import Modal from '../common/Modal';
 
 export function analysisSelection(chapters: Pick<Chapter, 'number'>[], kind: 'range' | 'recent', from: string, to: string, count: string): { selection?: ChapterAnalysisSelection; count: number; error?: 'invalid' | 'missing' } {
@@ -37,8 +38,9 @@ export default function ChapterAnalysisPanel({ projectId, chapters, settings, di
   const [from, setFrom] = useState('1');
   const [to, setTo] = useState('1');
   const [count, setCount] = useState('1');
-  const models = (settings.models || []).filter((model) => model.enabled && model.hasKey);
-  const [modelId, setModelId] = useState(settings.activeModelId || models[0]?.id || '');
+  const models = (settings.models || []).filter(isLiveModel);
+  const [chosenModelId, setModelId] = useState<string>();
+  const modelId = chosenModelId ?? defaultAnalysisModelId(settings);
   const [records, setRecords] = useState<ChapterAnalysis[]>([]);
   const [selected, setSelected] = useState('');
   const [loading, setLoading] = useState(false);
@@ -131,7 +133,7 @@ export default function ChapterAnalysisPanel({ projectId, chapters, settings, di
             <label>{t('起始章号')}<input type="number" min="1" step="1" required value={from} disabled={pending} aria-describedby={`${id}-scope`} onChange={(event) => setFrom(event.target.value)} /></label>
             <label>{t('结束章号')}<input type="number" min="1" step="1" required value={to} disabled={pending} aria-describedby={`${id}-scope`} onChange={(event) => setTo(event.target.value)} /></label>
           </> : <label>{t('最近章节数')}<input type="number" min="1" max="100" step="1" required value={count} disabled={pending} aria-describedby={`${id}-scope`} onChange={(event) => setCount(event.target.value)} /></label>}
-          <label>{t('解析模型')}<select value={validModel ? modelId : ''} required disabled={pending} onChange={(event) => setModelId(event.target.value)}><option value="">{t('请选择可用模型')}</option>{models.map((model) => <option key={model.id} value={model.id}>{model.name} · {model.model}</option>)}</select></label>
+          <label>{t('解析模型')}<select value={validModel ? modelId : ''} required disabled={pending} onChange={(event) => setModelId(event.target.value)}><option value="">{t('请选择可用模型')}</option>{models.map((model) => <option key={model.id} value={model.id}>{model.name} · {model.model}{isGlobalModel(model) ? ` · ${t("全局模型（只读）")}` : ''}</option>)}</select></label>
           <p id={`${id}-scope`} className="chapter-analysis-scope" role="status">{t('实际选中 {count} 章（仅已保存正文）。', { count: scope.count })} {scope.error && t(scope.error === 'invalid' ? '请输入有效的正整数字段；起始章不得大于结束章，每次最多解析 100 章。' : '所选章号不存在，或已保存章节不足，请调整范围。')}</p>
           <button type="submit" className="button primary" disabled={pending || !!unknownRequest || active || loading || loadError || !scope.selection || !validModel}>{t(pending ? '正在提交解析…' : '开始解析')}</button>
         </form>

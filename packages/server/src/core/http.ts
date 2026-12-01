@@ -79,6 +79,8 @@ export function installHttpFallbacks(app: express.Express, root: string, options
         error: '上传超出限制：每批最多 10 个文件，文本不超过 2 MiB，图片不超过 4 MiB。',
         code: err.code,
       });
+    if (err && typeof err === 'object' && 'type' in err && err.type === 'entity.parse.failed')
+      return res.status(400).json({ error: '请求格式无效。', code: 'INVALID_INPUT', retryable: false, requestId });
     if (err && typeof err === 'object' && 'type' in err && err.type === 'entity.too.large')
       return res
         .status(413)

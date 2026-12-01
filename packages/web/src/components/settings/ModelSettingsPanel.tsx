@@ -1,7 +1,8 @@
 import { platformErrorText } from '../../hooks/platforms/localizedPlatformText';
 import { seedModelDisplayName } from '../../hooks/platforms/modelDisplayName';
 import { useLocale } from '../../locals/useLocale';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { isGlobalModel, isLiveModel, resolveActiveModel } from '../../lib/modelProfiles';
 import {
   ArrowLeft,
   Check,
@@ -88,10 +89,10 @@ export default function ModelSettingsPanel({
   const [mode, setMode] = useState(settings.mode);
   const [modelBusy, setModelBusy] = useState(false);
 
-  const activeModel = useMemo(
-    () => models.find((model) => model.id === settings.activeModelId),
-    [models, settings.activeModelId],
-  );
+  const activeModel = resolveActiveModel(settings);
+  const selectableActiveModel = activeModel?.enabled && (!isGlobalModel(activeModel) || isLiveModel(activeModel)) ? activeModel : undefined;
+  const editingModel = models.find((model) => model.id === editingId);
+  const canEdit = editingModel && !isGlobalModel(editingModel);
 
   useEffect(() => setMode(settings.mode), [settings.mode]);
 
@@ -101,7 +102,7 @@ export default function ModelSettingsPanel({
     onError('');
     try {
       onSettingsChange(await action());
-      if (message) setView('switch');
+      if (message) closeForm();
     } catch (error) {
       onError(platformErrorText(t, error, "模型设置失败"));
     } finally {
@@ -116,6 +117,8 @@ export default function ModelSettingsPanel({
   };
 
   const openEdit = (id: string) => {
+    const model = models.find((row) => row.id === id);
+    if (!model || isGlobalModel(model)) return;
     setEditingId(id);
     setForm(formForModel(settings, id));
     setView('edit');
@@ -132,6 +135,7 @@ export default function ModelSettingsPanel({
 
   const submitForm = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (view !== 'add' && (view !== 'edit' || !canEdit)) return;
     if (!form.name.trim() || !form.baseUrl.trim() || !form.model.trim()) return;
     const runtime: ModelRuntimeOptions = { vision: form.vision };
     for (const key of Object.keys(modelRuntimeNumericRules) as RuntimeField[]) {
@@ -175,10 +179,15 @@ export default function ModelSettingsPanel({
     );
   };
 
-  const selectModel = (id: string) =>
-    void mutate(() => api<ModelSettings>(`/models/${id}/select`, { method: 'POST' }));
+  const selectModel = (id: string) => {
+    const model = models.find((row) => row.id === id);
+    if (!model?.enabled || (isGlobalModel(model) && !isLiveModel(model))) return;
+    void mutate(() => api<ModelSettings>(`/models/${encodeURIComponent(id)}/select`, { method: 'POST' }));
+  };
 
   const deleteModel = async (id: string, name: string) => {
+    const model = models.find((row) => row.id === id);
+    if (!model || isGlobalModel(model)) return;
     if (!(await confirmDialog(t("确定删除模型「{value1}」吗？", { value1: name }), { danger: true, confirmText: t("删除") }))) return;
     void mutate(async () => {
       await api(`/models/${id}`, { method: 'DELETE' });
@@ -186,8 +195,7 @@ export default function ModelSettingsPanel({
     });
   };
 
-  if (view === 'add' || view === 'edit') {
-    const editingModel = models.find((model) => model.id === editingId);
+  if (view === 'add' || (view === 'edit' && canEdit)) {
     return (
       <div className="model-settings-page">
         <div className="model-page-heading">
@@ -267,7 +275,7 @@ export default function ModelSettingsPanel({
         </div>
         <div className="model-page-actions">
           <button type="button" className="button secondary" onClick={openAdd} disabled={modelBusy || busy}><Plus size={15} /> {t("新增模型")}</button>
-          <button type="button" className="button primary" onClick={() => activeModel && openEdit(activeModel.id)} disabled={!activeModel || modelBusy || busy}><Pencil size={15} /> {t("修改模型")}</button>
+          {activeModel && !isGlobalModel(activeModel) && <button type="button" className="button primary" onClick={() => openEdit(activeModel.id)} disabled={modelBusy || busy}><Pencil size={15} /> {t("修改模型")}</button>}
         </div>
       </div>
       <section className="model-switch-card" aria-labelledby="model-switch-title">
@@ -275,15 +283,18 @@ export default function ModelSettingsPanel({
           <div><h3 id="model-switch-title">{t("已保存模型")}</h3><p>{t("点击“切换使用”后，新的配置会立即用于后续工作流。")}</p></div>
           <span className="subtle-tag">{t("{count} 个配置", { count: models.length })}</span>
         </div>
+        {settings.activeModelId && !selectableActiveModel && <p role="status">{t("当前模型不可用，请选择其他模型。")}</p>}
         <div className="model-switch-list">
           {models.map((model) => (
             <article className={`model-switch-item ${settings.activeModelId === model.id ? 'active' : ''}`} key={model.id}>
               <div className="model-switch-icon"><Sparkles size={17} /></div>
-              <div className="model-list-copy"><strong>{seedModelDisplayName(t, model)}</strong><small>{protocolLabels[model.protocol] || model.protocol} · {model.model} · {model.baseUrl}</small></div>
+              <div className="model-list-copy"><strong>{seedModelDisplayName(t, model)}</strong><small>{protocolLabels[model.protocol] || model.protocol} · {model.model} · {model.baseUrl}</small>{isGlobalModel(model) && <small>{t("全局模型（只读）")}{!model.enabled ? t("（已禁用）") : !model.hasKey ? t("（未配置密钥）") : ''}</small>}</div>
               <div className="model-list-actions">
-                <button type="button" className="button secondary" disabled={settings.activeModelId === model.id || modelBusy || busy} onClick={() => selectModel(model.id)}>{settings.activeModelId === model.id ? t("当前使用") : t("切换使用")}</button>
+                <button type="button" className="button secondary" disabled={settings.activeModelId === model.id || !model.enabled || (isGlobalModel(model) && !isLiveModel(model)) || modelBusy || busy} onClick={() => selectModel(model.id)}>{settings.activeModelId === model.id ? t("当前使用") : t("切换使用")}</button>
+                {!isGlobalModel(model) && <>
                 <button type="button" className="icon-button" aria-label={t("修改模型 {value1}", { value1: seedModelDisplayName(t, model) })} disabled={modelBusy || busy} onClick={() => openEdit(model.id)}><Pencil size={14} /></button>
                 <button type="button" className="icon-button delete" aria-label={t("删除模型 {value1}", { value1: seedModelDisplayName(t, model) })} disabled={modelBusy || busy} onClick={() => void deleteModel(model.id, seedModelDisplayName(t, model))}><Trash2 size={14} /></button>
+                </>}
               </div>
             </article>
           ))}
@@ -295,7 +306,7 @@ export default function ModelSettingsPanel({
           <button type="button" className={mode === 'demo' ? 'active' : ''} aria-pressed={mode === 'demo'} disabled={busy || modelBusy} onClick={() => setMode('demo')}><WandSparkles size={18} /><strong>{t("演示模式")}</strong><small>{t("无需密钥，体验创作流程")}</small>{mode === 'demo' && <Check size={15} />}</button>
           <button type="button" className={mode === 'live' ? 'active' : ''} aria-pressed={mode === 'live'} disabled={busy || modelBusy} onClick={() => setMode('live')}><Sparkles size={18} /><strong>{t("连接模型")}</strong><small>{t("使用当前模型生成小说内容")}</small>{mode === 'live' && <Check size={15} />}</button>
         </div>
-        {mode !== settings.mode && activeModel && <button type="button" className="button primary model-mode-save" onClick={() => onSave({ mode, baseUrl: activeModel.baseUrl, model: activeModel.model, protocol: activeModel.protocol, activeModelId: activeModel.id })} disabled={busy || modelBusy}><Check size={15} /> {t("保存运行模式")}</button>}
+        {mode !== settings.mode && selectableActiveModel && <button type="button" className="button primary model-mode-save" onClick={() => onSave({ mode, activeModelId: selectableActiveModel.id })} disabled={busy || modelBusy}><Check size={15} /> {t("保存运行模式")}</button>}
       </section>
       <DatabaseSettings />
     </div>

@@ -15,6 +15,7 @@ export function AccountSettings({ request, onSessionRevoked }: AccountSettingsPr
   const { t } = useLocale();
   const [settings, setSettings] = useState<Settings>();
   const [features, setFeatures] = useState<AccountFeatures>();
+  const [currentPassword, setCurrentPassword] = useState('');
   const [email, setEmail] = useState(''),
     [token, setToken] = useState(''),
     [code, setCode] = useState('');
@@ -51,13 +52,14 @@ export function AccountSettings({ request, onSessionRevoked }: AccountSettingsPr
     } catch (error) {
       setMessage(error instanceof Error ? error.message : t("操作失败"));
     } finally {
+      setCurrentPassword('');
       setBusy(false);
     }
   }
   const submitEmail = (e: FormEvent) => {
     e.preventDefault();
     void run(async () => {
-      await request('/api/auth/account/email', 'POST', { email });
+      await request('/api/auth/account/email', 'POST', { email, currentPassword });
       setMessage(t("验证邮件已发送，请复制邮件中的令牌完成验证。"));
     });
   };
@@ -81,6 +83,10 @@ export function AccountSettings({ request, onSessionRevoked }: AccountSettingsPr
                 autoComplete="email"
               />
             </label>
+            <label>{t("当前密码")}
+              <input type="password" required value={currentPassword} autoComplete="current-password"
+                onChange={(e) => setCurrentPassword(e.target.value)} />
+            </label>
             <button disabled={busy}>{t("发送验证邮件")}</button>
           </form>
           <label>{t("验证令牌")}<input value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" />
@@ -91,8 +97,8 @@ export function AccountSettings({ request, onSessionRevoked }: AccountSettingsPr
               void run(async () => {
                 await request('/api/auth/account/email/complete', 'POST', { token });
                 setToken('');
-                setSettings(await request<Settings>('/api/auth/account'));
-                setMessage(t("邮箱已验证"));
+                setCurrentPassword('');
+                onSessionRevoked();
               })
             }
           >{t("确认邮箱")}</button>

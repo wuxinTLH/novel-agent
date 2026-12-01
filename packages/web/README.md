@@ -4,6 +4,12 @@
 
 npm workspace 包名：`space.syjx.agent.novel.web`。本包负责 React 界面、浏览器交互和主题加载；服务端实现位于另一个 workspace，不直接由前端导入。
 
+## 模型库与账号安全
+
+[模型库](src/components/settings/ModelSettingsPanel.tsx)区分可编辑的个人模型和只读的全局模型。全局模型由[管理控制台](src/components/administration/README.md#全局-api-密钥)维护；有密钥且已启用的模型可作为当前用户默认、节点显式模型或章节分析模型。节点跟随的是当前用户默认模型，不是全站强制配置。保存后的密钥不会返回浏览器；模型失效时须重新选择，不自动改用其他模型。
+
+[账号设置](src/components/account/AccountSettings.tsx)更改邮箱或绑定手机号时须重新输入当前密码，验证成功后旧会话失效。详见[认证契约](../server/src/features/auth/README.md#integration-contracts)。
+
 ## 源码分层
 
 - [入口](src/main.tsx)：挂载 React、确认对话框提供者、认证入口及全局样式。

@@ -6,8 +6,8 @@ import { GenerationError, prepareRun, type PreparedRun } from './generation.js';
 /** Fingerprint configuration and all original context outside this run's mutable targets.
  * Target identities/revisions are checked separately against durable progress below. */
 export function runSnapshotFingerprint(p: Project, settings: RuntimeSettings, targets: number[]): string {
-  const { apiKey, modelProfiles, ...model } = settings;
-  const profiles = modelProfiles?.map(({ apiKey: key, ...profile }) => ({ ...profile, credentialHash: createHash('sha256').update(key).digest('hex') }));
+  const { apiKey, modelProfiles, assertCurrent: _assertCurrent, ...model } = settings;
+  const profiles = modelProfiles?.map(({ apiKey: key, assertCurrent: _assertCurrent, ...profile }) => ({ ...profile, credentialHash: createHash('sha256').update(key).digest('hex') }));
   const data = {
     title: p.title, genre: p.genre, description: p.description,
     workflowId: p.activeWorkflowId, workflow: p.workflow,

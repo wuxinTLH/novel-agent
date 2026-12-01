@@ -60,7 +60,7 @@ export function createTenantApplication(options: TenantApplicationOptions) {
         if (fs.lstatSync(dir).isSymbolicLink()) throw new Error('UNSAFE_TENANT_DIRECTORY');
         const storage = activateScopedStorage(options.dir, dir, principal.id);
         try {
-          const context = createServiceContext(dir, false);
+          const context = createServiceContext(dir, false, options.dir);
           tenant = {
             context,
             app: createApplication(context, {

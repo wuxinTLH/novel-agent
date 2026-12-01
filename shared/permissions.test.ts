@@ -29,6 +29,7 @@ const expectedGrants: Record<Permission, readonly RoleId[]> = {
   'maintenance.commands': ['superadmin', 'admin'],
   'security.read': ['superadmin', 'admin'],
   'security.manage': ['superadmin'],
+  'models.global.manage': ['superadmin', 'admin'],
   'usage.read': ['superadmin', 'admin'],
   'appearance.manage': ['superadmin', 'admin'],
   'logs.read': ['superadmin', 'admin'],

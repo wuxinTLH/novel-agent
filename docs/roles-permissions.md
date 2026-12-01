@@ -28,6 +28,7 @@
 | `maintenance.read`、`maintenance.backup`、`maintenance.validate`        |     ✓      |   ✓    |     ✓      |  —   |
 | `maintenance.restorePlan`、`maintenance.cancel`、`maintenance.commands` |     ✓      |   ✓    |     —      |  —   |
 | `appearance.manage`（Header / Footer 站点外观）                        |     ✓      |   ✓    |     —      |  —   |
+| `models.global.manage`（应用级共享模型配置）                            |     ✓      |   ✓    |     —      |  —   |
 | `usage.read`（Token 使用统计，仅汇总运维元数据）                         |     ✓      |   ✓    |     —      |  —   |
 | `logs.read`、`alerts.manage`（运行日志与告警配置）                       |     ✓      |   ✓    |     —      |  —   |
 | `security.read`                                                         |     ✓      |   ✓    |     —      |  —   |
@@ -46,6 +47,12 @@
 ## 站点外观与公开读取
 
 `appearance.manage` 同时保护管理面外观读取与写入，仅 `superadmin` / `admin` 获得。`GET /api/site-appearance`（含 HEAD）是有意公开的非秘密外观读取，不代表匿名管理权限，不改变其他业务 API 的会话 / 租户边界。配置为全应用共享，运维与作家可看到已保存导航外观，但不能管理它。具体字段与备份见[站点外观](site-appearance.md)。
+
+## 全局模型管理
+
+`models.global.manage` 保护 `GET /api/admin/global-models`（列表）、同路径的 `POST`（创建），以及 `/api/admin/global-models/:id` 的 `PUT`（更新）和 `DELETE`（删除）。仅超级管理员和管理员可以使用这些管理接口；运维管理员和作家不能读取或修改。认证关闭时仍须通过本机管理入口校验；所有写操作须通过对应模式的 CSRF 校验。读取或保存的响应不返回明文 API 密钥。此权限不授予访问其他租户私有模型配置的权限。
+
+所有已认证角色可管理本租户的个人模型，并选用已启用且有密钥的全局模型作为当前模型，或用于工作流节点和章节分析。全局条目在个人模型接口中只读；选用不复制密钥，也不改变站点默认值。停用、清除密钥或删除后，原引用不会回退到其他模型或密钥。未登录的 server 请求不能列出或选用全局模型。
 
 ## 在线与离线维护边界
 

@@ -24,7 +24,7 @@ export const generationService: FeatureService = {
   id: 'generation',
   register(app, context) {
     const { store, runner, modelProvider } = context;
-    const { models, settings } = modelProvider;
+    const modelIds = (project: Project) => [...project.steps, ...(project.workflows ?? []).flatMap((graph) => graph.steps)].flatMap((step) => step.modelId ? [step.modelId] : []);
     const { mutateProject } = createProjectOperations(store);
     app.get('/api/projects/:projectId/generation-progress', (_req, res) => {
       const project = res.locals.project as Project;
@@ -103,15 +103,9 @@ export const generationService: FeatureService = {
         res.setHeader('X-Run-Id', admission.runId);
         return res.status(p.run?.id === admission.runId && p.run.status === 'running' ? 202 : 200).json(p);
       }
-      const active = settings.activeModelId ? models.get(settings.activeModelId) : undefined;
-      if (settings.mode === 'live' && (!active?.apiKey || !active.model || !active.baseUrl))
+      const runtime = modelProvider.runtimeSettings(modelIds(p));
+      if (runtime.mode === 'live' && (!runtime.apiKey || !runtime.model || !runtime.baseUrl))
         return res.status(400).json({ error: '请先在模型库选择并配置当前模型。', code: 'MODEL_UNAVAILABLE' });
-      const runtime = {
-        ...settings,
-        ...(active || {}),
-        mode: settings.mode,
-        modelProfiles: Array.from(models.values()),
-      };
       const handle = runner.start(p, runtime, request, key ? { key, requestHash } : undefined);
       void handle.promise.catch(() => {
         logger.error('工作流执行或持久化失败；请检查数据目录和任务状态。', 'WORKFLOW_EXECUTION_FAILED');
@@ -122,8 +116,7 @@ export const generationService: FeatureService = {
     app.post('/api/projects/:projectId/runs/:runId/resume', (req, res) => {
       const body = z.object({ snapshotFingerprint: z.string().regex(/^[a-f0-9]{64}$/) }).strict().parse(req.body);
       const p = res.locals.project as Project;
-      const active = settings.activeModelId ? models.get(settings.activeModelId) : undefined;
-      const runtime = { ...settings, ...(active || {}), mode: settings.mode, modelProfiles: Array.from(models.values()) };
+      const runtime = modelProvider.runtimeSettings(modelIds(p));
       const handle = runner.start(p, runtime, {}, undefined, { runId: String(req.params.runId), fingerprint: body.snapshotFingerprint });
       void handle.promise.catch(() => logger.error('恢复任务执行或持久化失败；请检查任务状态。', 'WORKFLOW_RECOVERY_FAILED'));
       res.setHeader('X-Run-Id', handle.run.id);

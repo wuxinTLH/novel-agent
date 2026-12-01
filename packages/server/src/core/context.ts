@@ -21,11 +21,11 @@ export interface FeatureService {
   close?(): Promise<void>;
 }
 
-export function createServiceContext(dir: string, inheritEnvironment = true): ServiceContext {
+export function createServiceContext(dir: string, inheritEnvironment = true, globalModelsRoot?: string): ServiceContext {
   const store = new Store(dir);
   const platformRuntime = new PlatformRuntime(store);
   const runner = new Runner(store, (project, run, workflow) =>
     completeWorkflowPublication(store, platformRuntime, project, run, workflow),
   );
-  return { dir, store, platformRuntime, runner, modelProvider: createModelProvider(dir, inheritEnvironment) };
+  return { dir, store, platformRuntime, runner, modelProvider: createModelProvider(dir, inheritEnvironment, globalModelsRoot) };
 }

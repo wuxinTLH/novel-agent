@@ -65,6 +65,10 @@ Choose the optional super novel preset when creating a novel workflow. Existing 
 
 Prepare settings and canonical chapters, create the preset, then inspect assets, models and prompts. Import is execution input, not an asset/manuscript mutation. Context has finite size limits, not unlimited memory. Editing earlier manuscripts still invalidates dependent outputs. Demo or partial execution does not bypass review, adoption revisions or publication approval.
 
+## Personal models and global API keys
+
+Personal models and API keys are isolated per user. Administrators and super administrators manage shared models under **Administration → Global API Keys**. Users can view and select available shared models in settings, workflows, and chapter analysis, but cannot read key values or edit or delete shared entries. A node that follows the default uses the current user’s selection, not an automatic shared credential. If the shared model is disabled or revoked, explicitly choose another model; there is no silent fallback. See the [user guide](../docs/en/user-guide.md) and [role matrix](../docs/en/roles-permissions.md).
+
 ## Documentation
 
 Use the [English documentation index](../docs/en/README.md) for all guides, package/component references and historical reports. Chinese-first guides now have maintained English counterparts; already-English technical references are kept canonical rather than duplicated:
@@ -89,7 +93,7 @@ Use the [English documentation index](../docs/en/README.md) for all guides, pack
 - The node picker offers grid, list and detailed-menu views, remembered in same-origin browser localStorage as `novel-agent.node-picker.view`. Invalid/unavailable storage defaults to grid; presentation does not change the graph or concurrency.
 - `/chapters`: edit, generate, compare, and export chapters. Manually add one chapter or import TXT as UTF-8 or GB18030/GBK; limits are 2,000,000 bytes per file and 200,000 characters per chapter. Existing chapter numbers are not overwritten. Saving locally does not upload or submit anything remotely.
 - New chapter workflows use **planning → prose generation → consistency review**, normally three model calls per chapter (excluding failures/repairs/custom nodes), without rewriting saved graphs/prompts. Production node concurrency is 1–8, default 1: independent safe branches may overlap, but linear dependencies, writer/review barriers and chapter commits remain sequential. Optional conflict, twist, climax and foreshadow nodes are author-selected additions, not mandatory default stages.
-- Workflow nodes can use the global model or an explicit model. Missing, disabled, or deleted explicit models require configuration repair rather than a silent fallback. Character nodes support templates and a count of 1–100.
+- Workflow nodes can follow the current user’s default or select a model explicitly. Missing, disabled, or deleted explicit models require configuration repair rather than a silent fallback. Character nodes support templates and a count of 1–100.
 - Manual regeneration produces a candidate that must be adopted explicitly. Automatic mode may adopt the result only after review, hard validation, and original-version checks; failure stops the batch and preserves recovery material.
 
 ### Analysis, review and project management

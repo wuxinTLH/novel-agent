@@ -238,3 +238,13 @@ test('HTTP route uses project lookup, CSRF and origin guard; foreign analysis ID
     assert.equal((await request('GET', `${base}/${f.project.chapterAnalyses![0].id}`)).body.status, 'done');
   } finally { await f.close(); }
 });
+
+test('poisoned model configuration refuses direct selection before durable analysis or fetch', async () => {
+  const f = fixture();
+  try {
+    assert.throws(() => f.context.modelProvider.mutateModels(() => { throw new Error('injected persistence failure'); }));
+    assert.throws(() => f.runtime.start(f.project, f.request()), { code: 'MODEL_SETTINGS_UNAVAILABLE' });
+    assert.equal(f.project.chapterAnalyses, undefined);
+    assert.equal(f.calls(), 0);
+  } finally { await f.close(); }
+});

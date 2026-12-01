@@ -1,0 +1,33 @@
+export const globalModelsZhCN = {
+  "全局 API 密钥": "全局 API 密钥",
+  "全局模型（只读）": "全局模型（只读）",
+  "当前模型不可用，请选择其他模型。": "当前模型不可用，请选择其他模型。",
+  "管理所有用户可选的共享模型。密钥不会返回浏览器。": "管理所有用户可选的共享模型。密钥不会返回浏览器。",
+  "无法读取全局模型，请重新加载。": "无法读取全局模型，请重新加载。",
+  "删除全局模型「{name}」？使用它的工作流将需要重新选择模型。": "删除全局模型「{name}」？使用它的工作流将需要重新选择模型。",
+  "全局模型已保存。": "全局模型已保存。",
+  "全局模型已删除。": "全局模型已删除。",
+  "提交结果未知；请重新加载列表核对后再操作。": "提交结果未知；请重新加载列表核对后再操作。",
+  "没有管理全局模型的权限。": "没有管理全局模型的权限。",
+  "无法保存或删除全局模型，请检查配置。": "无法保存或删除全局模型，请检查配置。",
+  "尚未配置全局模型。": "尚未配置全局模型。",
+  "已启用全局模型": "已启用全局模型",
+  "已停用全局模型": "已停用全局模型",
+} as const;
+
+export const globalModelsEn = {
+  "全局 API 密钥": "Global API Keys",
+  "全局模型（只读）": "Global model (read-only)",
+  "当前模型不可用，请选择其他模型。": "The current model is unavailable. Choose another model.",
+  "管理所有用户可选的共享模型。密钥不会返回浏览器。": "Manage shared models that all users can select. Keys are never returned to the browser.",
+  "无法读取全局模型，请重新加载。": "Could not load global models. Reload the list to try again.",
+  "删除全局模型「{name}」？使用它的工作流将需要重新选择模型。": "Delete global model “{name}”? Workflows using it will need a different model.",
+  "全局模型已保存。": "Global model saved.",
+  "全局模型已删除。": "Global model deleted.",
+  "提交结果未知；请重新加载列表核对后再操作。": "The outcome is unknown. Reload the list to verify it before making another change.",
+  "没有管理全局模型的权限。": "You do not have permission to manage global models.",
+  "无法保存或删除全局模型，请检查配置。": "Could not save or delete the global model. Check its configuration.",
+  "尚未配置全局模型。": "No global models are configured.",
+  "已启用全局模型": "Enabled",
+  "已停用全局模型": "Disabled",
+} as const satisfies Record<keyof typeof globalModelsZhCN, string>;

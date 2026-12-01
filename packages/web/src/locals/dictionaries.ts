@@ -1,4 +1,5 @@
 import { appZhCN, appEn } from './app';
+import { globalModelsZhCN, globalModelsEn } from './global-models';
 import { serverInitZhCN, serverInitEn } from './server-init';
 import { superNovelZhCN, superNovelEn } from './super-novel';
 import { navigationZhCN, navigationEn } from './navigation';
@@ -15,6 +16,7 @@ export const zhCN = {
   ...serverInitZhCN,
   ...chapterAnalysisZhCN,
   ...appZhCN,
+  ...globalModelsZhCN,
   ...reviewWorkspaceZhCN,
   ...tokenUsageZhCN,
   ...operationalLogsZhCN,
@@ -293,6 +295,7 @@ export const en = {
   ...serverInitEn,
   ...chapterAnalysisEn,
   ...appEn,
+  ...globalModelsEn,
   ...reviewWorkspaceEn,
   ...tokenUsageEn,
   ...operationalLogsEn,

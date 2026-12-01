@@ -4,6 +4,12 @@
 
 Workspace package: `space.syjx.agent.novel.server`. Source lives in `src/`; installation, development, tests and builds are coordinated by the root workspace.
 
+## Security and model credentials
+
+The [core HTTP boundary](src/core/README.md#request-admission-and-audit) bounds admission before routing and auditing. Clients behind one proxy share its socket-peer budget, so the proxy still needs its own traffic limits. An enabled audit sink fails closed on write failure, and startup verifies the retained segments as one chain. Local hashing is not independent audit evidence or compliance acceptance; see the [hardening guide](../../docs/en/security-hardening.md).
+
+[Model settings](src/features/models/README.md) separate tenant-private credentials from the administrator-managed shared catalog. Keep `DATA_DIR/global-models/` in full backups even with SQL business storage. Tenants can select enabled, keyed shared models without seeing the key or editing the catalog.
+
 ## Layout and responsibilities
 
 - `src/index.ts`: process entry, environment loading, data-directory lock, service composition, listening and shutdown.
@@ -48,4 +54,4 @@ New chapter templates keep three creative nodes: planning (`plan`) → writing (
 
 `maxParallelNodes` accepts integers from 1 to 8; an omitted setting runs serially (1). The generation engine bounds execution to 8 and schedules only dependency-ready nodes; a higher cap does not make a linear graph run in parallel. These are source-level contracts, not a claim of live deployment acceptance.
 
-`CoreModel` accepts only `local` / `server` (unset: local; invalid: fail). Local binds only `127.0.0.1`; server binds `0.0.0.0`, requires offline-enabled auth, hardened/audit, exact HTTPS origin, independent >=32-character keys and gateway off behind a same-origin real TLS proxy. See [deployment modes](../../docs/en/deployment-modes.md).
+`CoreModel` accepts only `local` / `server` (unset: local; invalid: fail). Local binds only `127.0.0.1`; server binds `0.0.0.0`, requires enabled auth for normal business routes (a fresh directory may enter isolated Init), hardened/audit, exact HTTPS origin, independent >=32-character keys and gateway off behind a same-origin real TLS proxy. See [deployment modes](../../docs/en/deployment-modes.md).

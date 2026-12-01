@@ -40,6 +40,12 @@
 - 应用根目录通过向上查找包含 `workspaces` 且名称为 `novel-agent` 的根清单定位；生产部署需保留根清单。不要仅凭当前目录推断数据位置。
 - 管理与维护操作仍通过根目录命令 `npm run admin -- ...`、`npm run maintenance -- ...` 执行；目录整理不改变认证、数据格式或发布安全边界。
 
+## 安全与模型凭据
+
+[核心 HTTP 边界](src/core/README.md#request-admission-and-audit)在路由与审计前限制请求准入；代理后的客户端共享实际 socket 对端预算，仍须由代理独立限制流量。审计启用时，写入失败会关闭后续准入；保留段在启动时整体验证。本地哈希链不能代替独立审计见证或合规验收，见[安全加固指南](../../docs/security-hardening.md)。
+
+[模型配置](src/features/models/README.md)区分租户私有凭据与管理员维护的共享全局目录。后者保留在 `DATA_DIR/global-models/`，即使业务使用 SQL 也须纳入全量备份；租户只能选择已启用且有密钥的共享模型，不能读出密钥或改写目录。
+
 ## 站点外观控制面
 
 [站点外观](../../docs/site-appearance.md)由 administration 装配一个全局文件存储。公开 `GET /api/site-appearance`（含 HEAD）只返回非秘密样式；管理面 GET / PUT `/api/admin/site-appearance` 均需 `appearance.manage`（admin/superadmin），保留管理 / 会话 CSRF。严格有界样式与完整修订替换契约位于 `shared/site-appearance.ts`，不接受任意 CSS / HTML / URL。公司名称默认空，固定 © SakuraMikku 项目链接不属于可写字段。

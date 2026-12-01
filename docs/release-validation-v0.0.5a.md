@@ -2,6 +2,30 @@
 
 本记录对应本次工作树，历史 v0.0.4a 报告不作为当前验收。发布前结果在此逐项记录；尚未完成的步骤不得解释为通过。
 
+## 文档与分支同步（2026-12-01）
+
+同步中英文使用手册、部署、安全、服务、权限和模块说明；仓库根目录 [CHANGELOG](../CHANGELOG.md) 保留历史并集中记录未发布变更。类型检查、33 项模型和权限定向测试、本地 Markdown 文件链接及差异检查通过。只推送 `master`，不修改 `v0.0.5a` 标签、Release 或软件包版本。
+
+## 个人与全局模型 API 密钥（2026-11-30）
+
+- 管理员和超管可在管理控制台维护全局模型；普通用户仅查看模型元信息并选择使用。现有个人凭据保持按用户隔离，不自动共享。服务端在发送模型请求前检查全局凭据是否仍有效，撤销后不静默切换到个人密钥；已经发出的请求不受此检查追溯影响。
+- 类型检查、生产构建、模型/租户定向测试及 auth/administration 浏览器冒烟通过。覆盖两用户隔离、普通用户写入拒绝、凭据不回显、选择持久化和撤销后的发送前拦截。使用隔离测试目录和模拟凭据，未调用付费模型。
+- 首轮完整回归发现新增全局密钥标签页后，站点外观测试仍匹配旧的关闭前未保存检查表达式；已同步断言，保留原有未保存保护。修正后使用仓库外临时目录重跑 `TEST_CONCURRENCY=1 npm test`，退出码 0；精简日志未保留通过和跳过项的计数。该轮验证未执行推送或 Release 更新。
+
+## 应用安全差距整改（2026-11-26）
+
+最终完整串行回归通过：`TEST_CONCURRENCY=1 npm test`，952 项，945 通过、0 失败、7 跳过，342973.4076 ms；包含最终真实审计 accepted0 兼容集成与所有模型屏障/迁移/账户/UI sourceguard 回归。7 项跳过为 1 项 POSIX 专用与 6 项 Windows 秘密权限/符号链接能力相关测试。使用仓库外非隐藏临时根，未使用真实用户数据。
+
+基线 `a43d47e8fc6518cdf3615cf822ea8128cce0cfa0`，仅修改工作树，不推送或更新 Release。源码核查发现敏感因素变更缺少当前密码重验、保留审计段未验证/运行中删除不失败、审计先于业务限流造成写放大、模型秘密与配置失败后仍改变内存。详见[证据化差距台账](security-gap-assessment.md)。本轮实现与最终回归已完成；下方历史数字不作为本轮通过证明。
+
+定向回归及首轮生产构建通过后，真实隔离 Server 冒烟发现新的集成不兼容：审计 schema 将原 `request.accepted` 的 `status: 0`（尚未形成响应）当成非法 HTTP 状态，使 mandatory audit 入口 503；原 mock sink 测试未覆盖。已要求保留 versionless 格式兼容、仅对 accepted 允许零状态，并增加真实 sink / HTTP / 重启链回归。初次 auth 和 administration 浏览器部分通过，但整个 smoke chain 失败，不将其视为 Server 验收通过。修复后 audit/kernel/profile 66/66 通过：真实 sink 连续 HTTP 两次 200，accepted0/completed200 四条及重启序号/前链均正确，非 accepted 的零状态继续拒绝。最终 Server 重构建（4 SQL 资源）及 `smoke-core-model.mjs` 两种模式通过；不改变普通 HTTP/Origin 保护。首轮全量因集成修复被显式终止为 superseded，不计通过，最终完整套件另记。
+
+当前定向证据：account/auth 54 项通过，账户 UI source guard 2 项通过；secret 29 项中 23 通过、6 Windows 权限/链接能力相关跳过；最终 audit/kernel/profile 66 项通过；模型/transport/chapter-analysis/storage/迁移组合 61 项通过，包含 pending 原样导入及损坏 JSON 拒绝、DNS/telemetry 等待后阻断且零 fetch。根 typecheck、Web/Server 生产构建通过，仅既有 Zod 注释/chunk 警告；locale AST 零违规、88 Markdown 本地链接/Compose 静态配置/diff 检查通过；官方 npm registry 的生产依赖 audit 返回 0 vulnerabilities，不等于应用无漏洞。
+
+修复后完整生产 smoke chain 再次通过：`smoke-auth.mjs` 验证双 CSRF、身份/缓存切换、租户隔离、持久化重启与注销；`smoke-administration-ui.mjs` 验证日志过滤/CAS/预留渠道、键盘焦点、备份验证/离线恢复计划以及 1440/768/390 布局；`smoke-core-model.mjs` 验证 local/server、匿名业务拒绝与 mandatory 审计真实落盘。账户当前密码交互本轮仅 UI source guard，真实邮件/SMS 投递未测；不能将现有认证 smoke 当成邮箱实际到达验证。
+
+环境限制：Windows 未执行 POSIX 监督器及六项秘密权限/符号链接测试；没有真实容器、TLS 代理、SMS/SMTP、模型、SQL 迁移或平台写入验收。未宣称等保四级达标，未提交/推送/替换 Release。
+
 ## Init 区号与数据库配置补充（2026-11-20）
 
 本轮补齐区号与本地号码分离输入（+86 中国大陆手机、+1 NANP），前后端共同校验并提交 E.164，不宣称全球号码可用或真实短信可达。数据库明确 JSON 默认与 SQL 待用配置；SQL 只私有保存 v3 profile，不连接、不建表、不迁移、不写激活 manifest，重启仍使用 JSON。新增首次环境快照与脱敏/锁定字段，演示页仍零真实 API、零持久化。

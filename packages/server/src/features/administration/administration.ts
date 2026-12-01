@@ -1,10 +1,12 @@
 import express, { type Request } from 'express';
+import { z } from 'zod';
 import { tokenUsageLedger, usageRange } from './token-usage.js';
 import { SiteAppearanceStore, appearanceHandler } from './appearance.js';
 import { operationalLogs, operationalLogsHandler } from './operational-logs.js';
 import { hasPermission, type Permission } from '../../../../../shared/permissions.js';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { AuthService } from '../auth/auth.js';
+import { createGlobalModelRegistry } from '../models/global-models.js';
 import { createOnlineMaintenanceRouter, type OnlineMaintenanceManager } from './online-maintenance.js';
 import {
   readStorageManifest,
@@ -38,6 +40,7 @@ export function createAdministrationRouter(options: {
   tenantCount?: () => number;
   onlineMaintenance?: OnlineMaintenanceManager;
   appearance?: SiteAppearanceStore;
+  globalModels?: Pick<ReturnType<typeof createGlobalModelRegistry>, 'list' | 'save' | 'delete'>;
 }) {
   const router = express.Router();
   const token = randomBytes(32).toString('hex');
@@ -76,6 +79,10 @@ export function createAdministrationRouter(options: {
     else if (route === '/logs' && read) permission = 'logs.read';
     else if (route === '/log-alerts' && (read || req.method === 'PUT')) permission = 'alerts.manage';
     else if (route === '/token-usage' && read) permission = 'usage.read';
+    else if (
+      (route === '/global-models' && (read || req.method === 'POST')) ||
+      (/^\/global-models\/[^/]+$/.test(route) && ['PUT', 'DELETE'].includes(req.method))
+    ) permission = 'models.global.manage';
     else if (route === '/status') permission = 'admin.status.read';
     else if (route === '/storage') permission = read ? 'storage.read' : 'storage.manage';
     else if (route === '/maintenance') permission = 'maintenance.commands';
@@ -99,6 +106,24 @@ export function createAdministrationRouter(options: {
         .status(403)
         .json({ code: 'ADMIN_PERMISSION_REQUIRED', error: '此角色没有执行该操作的权限。' });
     next();
+  });
+  const globalModels = options.globalModels ?? createGlobalModelRegistry(options.dir);
+  const saveGlobalModel = (req: Request<{ id?: string }>, res: express.Response, status: number) => {
+    try {
+      return res.status(status).json(globalModels.save(req.body, req.params.id));
+    } catch (error) {
+      // Strict schema issues can echo caller-provided property names from a credential-bearing body.
+      if (error instanceof z.ZodError)
+        return res.status(400).json({ code: 'INVALID_INPUT', error: '全局模型配置无效。', retryable: false });
+      throw error;
+    }
+  };
+  router.get('/global-models', (_req, res) => res.json(globalModels.list()));
+  router.post('/global-models', (req, res) => saveGlobalModel(req, res, 201));
+  router.put('/global-models/:id', (req, res) => saveGlobalModel(req, res, 200));
+  router.delete('/global-models/:id', (req, res) => {
+    globalModels.delete(req.params.id);
+    res.status(204).end();
   });
   const logs = operationalLogs(options.dir);
   router.get('/logs', operationalLogsHandler(logs, 'logs'));

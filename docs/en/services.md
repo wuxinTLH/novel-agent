@@ -51,6 +51,12 @@ PUT strictly replaces `{ expectedRevision, companyName, header, footer }`; succe
 
 The main process owns `DATA_DIR/site-appearance.json`, not tenant settings or SQL fallback. Single-instance writes commit with a temporary file, fsync and rename; errors fail closed. Full data-tree backups include the file when created; stopped-service restore must preserve this control-plane state, not restore business SQL alone.
 
+## Personal and global model services
+
+`GET /api/models` returns the tenant’s personal models plus enabled global entries with a configured key. Global entries have `scope: "global"`; responses contain configuration metadata and `hasKey`, never the key. `POST /api/models/:modelId/select` updates only that tenant’s active model ID and mode (initially live) for a global selection. Workflow nodes and chapter analysis reference model IDs without copying credentials; catalog CRUD uses the [administration boundary](roles-permissions.md).
+
+`DATA_DIR/global-models/model-secrets.enc` encrypts metadata, revisions and credentials together. Only the main control plane publishes it, in one rename; tenants resolve it as needed. Disabled, unkeyed, deleted or unavailable entries do not fall back to another key. Outbound dispatch checks the shared configuration revision; already-sent requests cannot be recalled. See the [security guide](security-hardening.md).
+
 ## v3 storage, concurrency and single-instance limits
 
 [Profiles](../sqlconnect.md#v3-storage-profiles) configure multiple MySQL/PostgreSQL/SQL Server connections, default and explicit owner bindings. MySQL/SQL Server have mocked coverage only; live vendor compatibility is unproven. Migration is stopped-service `maintenance migrate-all`; legacy SQLconnect save/initialize is not migration. Active configuration is not edited online and failures never revert to stale JSON.

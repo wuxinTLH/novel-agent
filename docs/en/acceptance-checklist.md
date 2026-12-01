@@ -6,6 +6,8 @@ This English counterpart separates implemented local behavior, historical test r
 
 Current deployment rules are in [CoreModel local/server modes](deployment-modes.md): native local is loopback-only; server requires auth/hardened/audit and a same-origin real HTTPS proxy. Gateway records below apply only to local. Historical test counts are unchanged.
 
+See the [validation record](../release-validation-v0.0.5a.md) for current-branch personal/shared model credential checks and the [gap register](../security-gap-assessment.md) for outstanding external security acceptance. The sections below retain historical evidence.
+
 ## v0.0.5a site appearance documentation increment
 
 [Site appearance](site-appearance.md) covers separate Header/Footer, admin/superadmin `appearance.manage`, bounded colors/font size/padding, empty-default company name, fixed © SakuraMikku project link and global `DATA_DIR/site-appearance.json` API/backup boundaries. The [MIT English original](../../LICENSE) and [Chinese reference translation](../../LICENSE.zh-CN.md) carry 2026-2099 SakuraMikku copyright. The version remains `v0.0.5a` / `0.0.5-a`; same-tag/asset replacement is explicitly authorized, making old downloads/checksums obsolete—download and verify replacements again. See [current release validation](../release-validation-v0.0.5a.md) for actual test/build/replacement evidence; this section does not claim a full test run by the documentation update.

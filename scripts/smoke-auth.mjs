@@ -135,6 +135,46 @@ try {
   await userPanel.getByRole('button', { name: '创建账号', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '确认创建', exact: true }).click();
   await page.getByRole('row').filter({ hasText: 'smokewriter' }).waitFor();
+  // Disposable credential and reserved hostname; never execute a model request.
+  const fixtureKey = 'smoke-global-fixture-' + randomUUID();
+  const globalName = 'Smoke shared model';
+  const assertRedacted = (value, label) => {
+    assert.ok(!value.includes(fixtureKey) && !value.includes('"apiKey"'), label);
+  };
+  const globalApi = base + '/api/admin/global-models';
+  const globalTab = page.getByRole('tab', { name: '全局 API 密钥', exact: true });
+  await globalTab.click();
+  const globalPanel = page.getByRole('tabpanel', { name: '全局 API 密钥', exact: true });
+  await globalPanel.getByRole('button', { name: '新增模型', exact: true }).click();
+  await globalPanel.getByLabel('显示名称', { exact: true }).fill(globalName);
+  await globalPanel.getByLabel(/^服务地址/).fill('https://model.example.invalid/v1');
+  await globalPanel.getByLabel('模型 ID', { exact: true }).fill('smoke-fixture');
+  const globalKey = globalPanel.locator('input[type="password"]');
+  await globalKey.fill(fixtureKey);
+  const write = globalPanel.getByRole('button', { name: '保存模型', exact: true });
+  const [globalCreate] = await Promise.all([
+    page.waitForResponse((response) => response.url() === globalApi && response.request().method() === 'POST'),
+    write.click(),
+  ]);
+  assert.equal(globalCreate.status(), 201);
+  assertRedacted(await globalCreate.text(), 'admin create response has no API key');
+  const globalRow = await globalCreate.json();
+  assert.match(globalRow.id, /^global-/);
+  assert.equal(globalRow.scope, 'global');
+  assert.equal(globalRow.hasKey, true);
+  await globalPanel.getByRole('button', { name: '修改模型 ' + globalName, exact: true }).click();
+  assert.ok((await globalKey.inputValue()) === '', 'edit never prefills the key');
+  const editedName = globalName + ' edited';
+  await globalPanel.getByLabel('显示名称', { exact: true }).fill(editedName);
+  const [globalUpdate] = await Promise.all([
+    page.waitForResponse((response) => response.url() === globalApi + '/' + globalRow.id && response.request().method() === 'PUT'),
+    write.click(),
+  ]);
+  assert.equal(globalUpdate.status(), 200);
+  assert.ok(!Object.hasOwn(globalUpdate.request().postDataJSON(), 'apiKey'), 'blank edit omits the key');
+  assertRedacted(await globalUpdate.text(), 'admin update response has no API key');
+  assert.equal((await globalUpdate.json()).hasKey, true, 'blank edit preserves the key');
+  await globalPanel.getByText(editedName, { exact: true }).waitFor();
   await page.getByRole('button', { name: '关闭弹窗', exact: true }).click();
   // Use the same browser's real session and both CSRF tokens to create private content.
   const privateProject = await page.evaluate(async () => {
@@ -192,6 +232,27 @@ try {
   await assertIdentityCacheCleared(aliasPage);
   await aliasPage.close();
   assert.equal(await page.getByRole('button', { name: '管理控制台', exact: true }).count(), 0);
+  assert.equal(await globalTab.count(), 0);
+  const writerModels = await page.evaluate(async () => {
+    const [models, administration] = await Promise.all([fetch('/api/models'), fetch('/api/admin/global-models')]);
+    return { status: models.status, body: await models.text(), adminStatus: administration.status };
+  });
+  assert.equal(writerModels.status, 200);
+  assert.equal(writerModels.adminStatus, 403);
+  assertRedacted(writerModels.body, 'writer list response has no API key');
+  assert.ok(JSON.parse(writerModels.body).some((row) => row.id === globalRow.id && row.scope === 'global'));
+  await page.getByRole('button', { name: '模型设置', exact: true }).click();
+  const readOnlyModel = page.getByRole('article').filter({ has: page.getByText(editedName, { exact: true }) });
+  await readOnlyModel.getByText('全局模型（只读）', { exact: true }).waitFor();
+  assert.equal(await readOnlyModel.getByRole('button').count(), 1, 'writer can only select shared model');
+  const [selection] = await Promise.all([
+    page.waitForResponse((response) => response.url() === base + '/api/models/' + globalRow.id + '/select' && response.request().method() === 'POST'),
+    readOnlyModel.getByRole('button', { name: '切换使用', exact: true }).click(),
+  ]);
+  assert.equal(selection.status(), 200);
+  assertRedacted(await selection.text(), 'writer select response has no API key');
+  assert.equal((await selection.json()).activeModelId, globalRow.id);
+  await readOnlyModel.getByRole('button', { name: '当前使用', exact: true }).waitFor();
   const isolation = await page.evaluate(async (id) => {
     const list = await fetch('/api/projects');
     const detail = await fetch(`/api/projects/${id}`);
@@ -303,6 +364,7 @@ try {
           'anonymous rejection',
           'browser login',
           'superadmin user creation',
+          'admin shared model create/edit and writer read-only list/select with redacted responses',
           'captcha default off',
           'admin and writer dual CSRF private project writes',
           'writer private chapter persists across restart',
