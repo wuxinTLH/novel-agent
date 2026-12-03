@@ -136,9 +136,36 @@ try {
   await page.getByRole('searchbox').fill('星海回函验收');
   await page.waitForFunction(() => document.querySelectorAll('.projects-library__card').length === 1);
   assert.equal(await page.locator('.projects-library__card').count(), 1);
-  await page.getByRole('searchbox').fill('不存在的书名');
+  // Keyboard reset must restore focus before either conditional reset button disappears.
+  const searchbox = page.getByRole('searchbox');
+  const genreFilter = page.getByLabel('类型', { exact: true });
+  const sortOrder = page.getByLabel('排序', { exact: true });
+  const selectionBeforeReset = await page.evaluate(() => localStorage.getItem('novel-project'));
+  const assertReset = async () => {
+    await page.waitForFunction(() => {
+      const search = document.querySelector('.projects-library input[type="search"]');
+      return search === document.activeElement && search.value === '';
+    });
+    assert.equal(await searchbox.inputValue(), '');
+    assert.equal(await genreFilter.inputValue(), 'all');
+    assert.equal(await sortOrder.inputValue(), 'title', 'clear filters preserves chosen sort');
+    assert.equal(await page.locator('.projects-library__card').count(), total);
+    assert.equal(await page.getByRole('button', { name: '清除筛选', exact: true }).count(), 0);
+    assert.equal(await page.evaluate(() => localStorage.getItem('novel-project')), selectionBeforeReset);
+  };
+  await sortOrder.selectOption('title');
+  await genreFilter.selectOption('genre:科幻冒险');
+  const toolbarReset = page.getByRole('button', { name: '清除筛选', exact: true });
+  await toolbarReset.focus();
+  await page.keyboard.press('Enter');
+  await assertReset();
+  await genreFilter.selectOption('genre:科幻冒险');
+  await searchbox.fill('不存在的书名');
   await page.getByRole('heading', { name: '没有找到匹配的作品' }).waitFor();
-  await page.getByRole('button', { name: '清除筛选', exact: true }).first().click();
+  const emptyReset = page.getByRole('button', { name: '清除筛选', exact: true }).last();
+  await emptyReset.focus();
+  await page.keyboard.press('Space');
+  await assertReset();
   await page.getByLabel('类型', { exact: true }).selectOption('genre:历史传奇');
   await page.waitForFunction(() => document.querySelectorAll('.projects-library__card').length === 1);
   assert.equal(await page.locator('.projects-library__card').count(), 1);

@@ -63,6 +63,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { api, ApiError, download } from '../services/api';
+import { exportSelectedAssets } from '../services/assetExport';
 import PlatformPanel from '../components/platforms/PlatformPanel';
 import type { PlatformId } from '../../../../shared/platforms';
 import { platformFromPath, platformPath } from '../hooks/platforms/platformNavigation';
@@ -400,6 +401,7 @@ export default function App() {
     activeId = useRef(''),
     activeIdentity = useRef(''),
     identityEpoch = useRef(0),
+    assetExportRequest = useRef<AbortController | null>(null),
     projectRef = useRef<Project | null>(null),
     requestSequence = useRef(0),
     lastAppliedRequest = useRef(0),
@@ -413,6 +415,7 @@ export default function App() {
     presetRouteInFlight = useRef<string | null>(null);
   const projectId = project?.id,
     running = project?.run?.status === 'running';
+  useEffect(() => () => { assetExportRequest.current?.abort(); }, [projectId, project?.activeWorkflowId]);
   const projectSwitcherRef = useRef<HTMLDivElement>(null);
   const showToast = useCallback((message: string) => setToast(message), []);
   const [avatarUrl, setAvatarUrl] = useState(() => localStorage.getItem('novel-avatar') || '');
@@ -479,6 +482,7 @@ export default function App() {
     return true;
   }, []);
   const activateProject = (p: Project) => {
+    assetExportRequest.current?.abort();
     identityEpoch.current += 1;
     setDeletionBlockers(null);
     setPlatformResultsEntry(0);
@@ -1266,6 +1270,27 @@ export default function App() {
         projectId: projectId || '',
         ids: checked ? [...new Set([...previous, ...ids])] : previous.filter((id) => !ids.includes(id)),
       };
+    });
+  };
+  const downloadAssets = async () => {
+    if (!project || busy || running || !selectedAssetIds.length) return;
+    const target = project.id;
+    const epoch = identityEpoch.current;
+    const identity = activeIdentity.current;
+    const ids = [...selectedAssetIds];
+    await task(async () => {
+      const controller = new AbortController();
+      assetExportRequest.current?.abort();
+      assetExportRequest.current = controller;
+      const isCurrent = () => epoch === identityEpoch.current && activeId.current === target &&
+        activeIdentity.current === identity;
+      try {
+        await exportSelectedAssets(target, project.title, ids, controller.signal, isCurrent);
+      } catch (error) {
+        if (!controller.signal.aborted && isCurrent()) throw error;
+      } finally {
+        if (assetExportRequest.current === controller) assetExportRequest.current = null;
+      }
     });
   };
   const deleteAssets = async (ids: string[], all: boolean) => {
@@ -2582,6 +2607,12 @@ export default function App() {
                   onClick={() => void deleteAssets(selectedAssetIds, false)}
                 >
                   <Trash2 size={15} /> {t("删除所选")}</button>
+                <button
+                  className="button"
+                  disabled={busy || running || !selectedAssetIds.length}
+                  onClick={() => void downloadAssets()}
+                >
+                  <ArrowDownToLine size={15} /> {t("批量下载")}</button>
                 <button
                   className="button asset-delete-all"
                   disabled={busy || running || !project.assets.length}

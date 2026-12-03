@@ -37,6 +37,12 @@ Automatic crash restart is supported on Linux/POSIX using an independent process
 
 This is not a health probe, OS service or HA implementation. It never deletes data locks or maintenance journals, or replays model/platform writes. Unknown outcomes still require reconciliation. Replacement waits for core exit and descendant cleanup. Containers retain init and a 30-second stop grace period; Compose uses `restart: "no"` so an outer infinite loop cannot bypass the internal budget. Avoid unbounded outer service restarts. Inspect exit diagnostics, locks and maintenance recovery before manually restarting; never delete a lock to force startup.
 
+## Container health probe
+
+Docker runs the compiled `build/packages/server/src/core/healthcheck.js`, connecting only to `127.0.0.1:${PORT:-3001}` at the exact `/api/init/status` endpoint. A configured trusted HTTPS origin supplies Host/Origin headers only, never an external destination. The probe follows no redirects, reads no secrets/data files, and enforces a three-second wall-clock deadline and bounded headers/body. Non-200, invalid JSON, recovery faults and maintenance/audit denial are unhealthy.
+
+This checks control-plane process liveness, not tenant, model, SMS, database or real TLS readiness. Fresh Init waiting for configuration and completed Init waiting for manual restart may be healthy; this neither opens business APIs nor completes/restarts setup or enables unlimited outer restarts. When changing `PORT`, update the Compose port mapping too: image `EXPOSE 3001` does not update that mapping automatically.
+
 ## Temporary initialization test page
 
 Open `/init-test` on the normal Web or frontend development service (for example `http://127.0.0.1:3001/init-test`). It uses fictional configuration and page-memory simulation to exercise loading, missing-field validation and completion. It never calls real initialization APIs, reads Docker environment, saves configuration or creates an administrator. Use dummy input only. Reset to repeat; reload discards all test state and simulated success needs no server restart. The restricted fresh-server Init service does not expose this route: use the normal Web/development entry for testing and `/init` for real initialization.

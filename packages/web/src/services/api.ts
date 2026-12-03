@@ -142,7 +142,11 @@ async function mutationToken() {
 export function api<T>(url: string, options: ApiOptions = {}): Promise<T> {
   return apiRequest<T>(url, options, true);
 }
-async function apiRequest<T>(url: string, options: ApiOptions, allowRefresh: boolean): Promise<T> {
+/** Binary responses share JSON requests' CSRF, identity and no-write-replay policy. */
+export function apiBlob(url: string, options: ApiOptions = {}): Promise<Blob> {
+  return apiRequest<Blob>(url, options, true, true);
+}
+async function apiRequest<T>(url: string, options: ApiOptions, allowRefresh: boolean, binary = false): Promise<T> {
   const generation = refreshGeneration;
   const epoch = identityEpoch;
   const tokenEpoch = csrfEpoch;
@@ -176,7 +180,8 @@ async function apiRequest<T>(url: string, options: ApiOptions, allowRefresh: boo
     timeoutMs,
   );
   let response: Response;
-  let text: string;
+  let text = '';
+  let blob: Blob | undefined;
   try {
     response = await fetch('/api' + url, {
       ...options,
@@ -185,7 +190,8 @@ async function apiRequest<T>(url: string, options: ApiOptions, allowRefresh: boo
       credentials: 'same-origin',
       ...(authRoute ? { cache: 'no-store' as const } : {}),
     });
-    text = await response.text();
+    if (binary && response.ok) blob = await response.blob();
+    else text = await response.text();
   } catch (error) {
     if (options.signal?.aborted) throw error;
     const timedOut =
@@ -201,6 +207,9 @@ async function apiRequest<T>(url: string, options: ApiOptions, allowRefresh: boo
     clearTimeout(timer);
     options.signal?.removeEventListener('abort', abort);
   }
+  if (epoch !== identityEpoch) throw new Error(runtimeT("用户会话已切换，请重新操作。"));
+  if (options.signal?.aborted) throw new DOMException('Request aborted', 'AbortError');
+  if (blob) return blob as T;
   let body: unknown;
   try {
     body = text ? JSON.parse(text) : undefined;
@@ -225,12 +234,12 @@ async function apiRequest<T>(url: string, options: ApiOptions, allowRefresh: boo
       allowRefresh &&
       method === 'GET'
     ) {
-      if (generation !== refreshGeneration) return apiRequest<T>(url, options, false);
+      if (generation !== refreshGeneration) return apiRequest<T>(url, options, false, binary);
       // Session inspection is safe even in local/disabled mode; only the server's
       // refreshAvailable bit permits exchanging an existing refresh cookie.
       await apiRequest('/auth/session', {}, true);
       if (epoch !== identityEpoch) throw new Error(runtimeT("用户会话已切换，请重新操作。"));
-      if (generation !== refreshGeneration) return apiRequest<T>(url, options, false);
+      if (generation !== refreshGeneration) return apiRequest<T>(url, options, false, binary);
     }
     if (response.status === 401 && !authRoute && epoch === identityEpoch)
       window.dispatchEvent(new Event('novel-auth-expired'));
@@ -251,12 +260,12 @@ async function apiRequest<T>(url: string, options: ApiOptions, allowRefresh: boo
   if (epoch !== identityEpoch) throw new Error(runtimeT("用户会话已切换，请重新操作。"));
   if (url === '/auth/session' && allowRefresh) {
     // A concurrent rotation may have completed while this older response was in flight.
-    if (generation !== refreshGeneration) return apiRequest<T>(url, options, false);
+    if (generation !== refreshGeneration) return apiRequest<T>(url, options, false, binary);
     const session = body as { authenticated?: boolean; refreshAvailable?: boolean };
     if (session.authenticated === false && session.refreshAvailable === true) {
       if (await refreshSession()) {
         if (epoch !== identityEpoch) throw new Error(runtimeT("用户会话已切换，请重新操作。"));
-        return apiRequest<T>(url, options, false);
+        return apiRequest<T>(url, options, false, binary);
       }
     }
   }
@@ -272,7 +281,10 @@ async function apiRequest<T>(url: string, options: ApiOptions, allowRefresh: boo
   return body as T;
 }
 export function download(name: string, text: string, type = 'text/markdown') {
-  const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }));
+  downloadBlob(name, new Blob([text], { type: `${type};charset=utf-8` }));
+}
+export function downloadBlob(name: string, blob: Blob) {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = name.replace(/[<>:"/\\|?*]/g, '_');

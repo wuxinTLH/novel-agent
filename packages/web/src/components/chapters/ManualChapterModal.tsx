@@ -6,12 +6,15 @@ import { nextChapterNumber } from '../../hooks/generation/generationState';
 import { MAX_TEXT_FILE_BYTES } from '../../hooks/chapters/manualChapter';
 import { api } from '../../services/api';
 import Modal from '../common/Modal';
+import { useConfirm } from '../common/AppDialog';
+import { runManualChapterUpload } from './manualChapterUpload';
 
 export default function ManualChapterModal({ project, busy, onClose, onSave }: {
   project: Project; busy: boolean; onClose: () => void;
   onSave: (input: {number:number;title:string;content:string;requestId:string;workflowId?:string}) => Promise<void>;
 }) {
   const { t } = useLocale();
+  const confirm = useConfirm();
   const [number, setNumber] = useState(String(nextChapterNumber(project)));
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
@@ -20,13 +23,13 @@ export default function ManualChapterModal({ project, busy, onClose, onSave }: {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const request = useRef<{payload:string;id:string} | undefined>(undefined);
-  const fileSequence = useRef(0);
+  const uploading = useRef(false);
   const saving = useRef(false);
   const locked = busy || loading;
   return <Modal wide title={t("手动添加正文")} close={onClose} busy={locked} dirty={!!title || !!content} error={error}>
     <form onSubmit={async event => {
       event.preventDefault();
-      if (locked || saving.current) return;
+      if (locked || uploading.current || saving.current) return;
       saving.current = true;
       setError('');
       try {
@@ -43,19 +46,24 @@ export default function ManualChapterModal({ project, busy, onClose, onSave }: {
       <label>{t("文本文件编码")}<select value={encoding} disabled={locked} onChange={e => setEncoding(e.target.value as typeof encoding)}><option value="utf-8">{t("UTF-8（默认）")}</option><option value="gb18030">GB18030 / GBK</option></select></label>
       <label>{t("上传 TXT 正文（可选，最多 2 MB）")}<input type="file" accept=".txt,text/plain" disabled={locked} onChange={async event => {
         const file = event.target.files?.[0]; event.target.value='';
-        if (!file) return;
-        const sequence = ++fileSequence.current;
-        setError(''); setLoading(true);
+        if (!file || locked || uploading.current || saving.current) return;
         try {
-          if (!/\.txt$/i.test(file.name)) throw new Error(t("目前支持 TXT 纯文本正文，请先将文档另存为 TXT。"));
-          if(file.size > MAX_TEXT_FILE_BYTES) throw new Error(t("文件不能超过 2 MB。"));
-          const body = new FormData(); body.append('file', file); body.append('encoding', encoding);
-          const { text } = await api<{ text: string }>('/file-sandbox/chapter', { method: 'POST', body });
-          if(sequence !== fileSequence.current) return;
-          setContent(text); setFileName(file.name);
-          if(!title.trim()) setTitle(file.name.replace(/\.txt$/i,'').slice(0,120));
-        } catch(failure) { if(sequence === fileSequence.current) setError(failure instanceof Error ? failure.message : t("读取失败，原输入未改变。")); }
-        finally { if(sequence === fileSequence.current) setLoading(false); }
+          await runManualChapterUpload(uploading, content,
+            () => confirm(t("上传文件将替换当前尚未保存的正文，是否继续？取消将保留当前输入。"), {
+              title: t("替换当前正文？"), confirmText: t("上传并替换"), danger: true,
+            }),
+            async () => {
+              setError('');
+              if (!/\.txt$/i.test(file.name)) throw new Error(t("目前支持 TXT 纯文本正文，请先将文档另存为 TXT。"));
+              if(file.size > MAX_TEXT_FILE_BYTES) throw new Error(t("文件不能超过 2 MB。"));
+              const body = new FormData(); body.append('file', file); body.append('encoding', encoding);
+              return api<{ text: string }>('/file-sandbox/chapter', { method: 'POST', body });
+            },
+            ({ text }) => {
+              setContent(text); setFileName(file.name);
+              if(!title.trim()) setTitle(file.name.replace(/\.txt$/i,'').slice(0,120));
+            }, setLoading);
+        } catch(failure) { setError(failure instanceof Error ? failure.message : t("读取失败，原输入未改变。")); }
       }}/></label>
       {fileName && <p className="info-note">{t("已载入：")}{fileName}{t("。可在下方修改，正文不会自动去除标题或拆分章节。")}</p>}
       <label>{t("章号")}<input required type="number" min={1} max={1000000} step={1} value={number} disabled={locked} onChange={e=>setNumber(e.target.value)}/></label>

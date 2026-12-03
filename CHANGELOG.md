@@ -2,7 +2,13 @@
 
 当前分支尚未打标签的变更记在「未发布」；已发布版本保留历史。Branch changes are listed under Unreleased until tagged; released entries are retained as history.
 
-## 未发布 / Unreleased — 模型密钥、应用安全与首次初始化
+## 未发布 / Unreleased — 辅助交互、资料归档与部署完善
+
+- 全站辅助交互核查：修复作品库清除筛选的焦点返回、确认框键盘操作、手动正文上传的草稿替换保护以及知识搜索失败/空态区分；容器健康检查适配自定义端口与隔离 Init。具体通过范围以本轮验证记录为准。
+- **English:** Audit auxiliary interactions: improve library reset focus, confirmation keyboard handling, manual-upload draft protection and knowledge read-failure/empty states. Adapt the container probe to custom ports and isolated Init; verification coverage is recorded separately.
+
+- 设定库多选操作栏新增「批量下载」：选中资料按分组分别归档到文件夹，统一下载 ZIP；未分组资料单独归档，安全处理重名与非法文件名，不改变原资料。
+- **English:** Add grouped ZIP downloads for selected setting assets, with separate folders for groups and ungrouped materials, collision-safe filenames and no source mutation.
 
 - 管理员和超管可在管理控制台配置全局模型 API Key。用户可查看全局模型信息、选择使用，但不可编辑或删除；个人模型与密钥继续按用户隔离，接口不返回密钥明文。
 - **English:** Administrators can configure shared model credentials. Users can view and select published models but cannot modify or delete them; personal model credentials remain tenant-scoped and secret values are never returned.

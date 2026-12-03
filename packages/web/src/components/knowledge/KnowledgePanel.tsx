@@ -57,13 +57,20 @@ export default function KnowledgePanel({ projectId, chapters = [], onProjectUpda
     [chapterIds, setChapterIds] = useState<string[]>([]);
   const [editing, setEditing] = useState<KnowledgeFact | null>(null);
   const [error, setError] = useState(''),
-    [busy, setBusy] = useState(false),
-    [loading, setLoading] = useState(false);
+    [busy, setBusy] = useState(false);
+  const [read, setRead] = useState<{ key: string; status: 'loading' | 'success' | 'error'; error?: string }>();
   const [reload, setReload] = useState(0);
   const currentProject = useRef(projectId);
   const projectEpoch = useRef(0);
   if (currentProject.current !== projectId) projectEpoch.current++;
   currentProject.current = projectId;
+  // Include filters and reload so old success is hidden even before the read effect runs.
+  const readKey = JSON.stringify([projectId, projectEpoch.current, q, type, reload]);
+  const readCurrent = read?.key === readKey;
+  const loading = !readCurrent || read.status === 'loading';
+  const readError = readCurrent && read.status === 'error' ? read.error : '';
+  const readSucceeded = readCurrent && read.status === 'success';
+  const visibleFacts = readSucceeded ? facts : [];
   const requestVersion = useRef(0),
     mutationLock = useRef(false),
     mounted = useRef(true);
@@ -108,20 +115,18 @@ export default function KnowledgePanel({ projectId, chapters = [], onProjectUpda
     let active = true;
     const version = ++requestVersion.current;
     const query = new URLSearchParams({ ...(q ? { q } : {}), ...(type ? { type } : {}) });
-    setLoading(true);
-    setError('');
+    const epoch = projectEpoch.current;
+    setRead({ key: readKey, status: 'loading' });
     void api<KnowledgeFact[]>(`/projects/${projectId}/knowledge${query.size ? `?${query}` : ''}`)
       .then((value) => {
-        if (active && version === requestVersion.current && currentProject.current === projectId)
+        if (active && version === requestVersion.current && currentProject.current === projectId && projectEpoch.current === epoch) {
           setFacts(value);
+          setRead({ key: readKey, status: 'success' });
+        }
       })
       .catch((e: unknown) => {
-        if (active && version === requestVersion.current && currentProject.current === projectId)
-          setError(e instanceof Error ? e.message : t("加载失败"));
-      })
-      .finally(() => {
-        if (active && version === requestVersion.current && currentProject.current === projectId)
-          setLoading(false);
+        if (active && version === requestVersion.current && currentProject.current === projectId && projectEpoch.current === epoch)
+          setRead({ key: readKey, status: 'error', error: e instanceof Error ? e.message : t("加载失败") });
       });
     return () => {
       active = false;
@@ -312,9 +317,10 @@ export default function KnowledgePanel({ projectId, chapters = [], onProjectUpda
             {t("清除筛选")}</button>
         )}
       </div>
-      {error && (
+      {error && <div className="knowledge-panel__error" role="alert">{error}</div>}
+      {readError && (
         <div className="knowledge-panel__error" role="alert">
-          <span>{error}</span>
+          <span>{readError}</span>
           <button
             type="button"
             className="text-button"
@@ -328,17 +334,16 @@ export default function KnowledgePanel({ projectId, chapters = [], onProjectUpda
         <section className="knowledge-panel__library" aria-label={t("事实列表")} aria-busy={loading}>
           <header className="knowledge-panel__section-heading">
             <h3>
-              {t("事实库")}<span>{facts.length}</span>
+              {t("事实库")}<span>{readSucceeded ? facts.length : '—'}</span>
             </h3>
-            <span>{q || type ? t("当前筛选结果") : t("你的故事设定")}</span>
+            <span>{readSucceeded ? (q || type ? t("当前筛选结果") : t("你的故事设定")) : null}</span>
           </header>
-          {loading && (
-            <p className="knowledge-panel__loading" role="status">
-              <LoaderCircle size={16} aria-hidden="true" />
-              {t("正在加载事实…")}</p>
-          )}
+          <p className="knowledge-panel__loading" role="status" aria-live="polite" aria-atomic="true">
+            {loading ? <><LoaderCircle size={16} aria-hidden="true" />{t("正在加载事实…")}</>
+              : readSucceeded ? <>{t("事实库")}：{facts.length}</> : null}
+          </p>
           <div className="knowledge-panel__list">
-            {facts.map((fact) => (
+            {visibleFacts.map((fact) => (
               <article
                 className={`knowledge-panel__card${editing?.id === fact.id ? ' is-editing' : ''}`}
                 key={fact.id}
@@ -402,7 +407,7 @@ export default function KnowledgePanel({ projectId, chapters = [], onProjectUpda
               </article>
             ))}
           </div>
-          {!loading && !facts.length && (
+          {readSucceeded && !facts.length && (
             <div className="knowledge-panel__empty">
               <FileText size={30} aria-hidden="true" />
               <h4>{q || type ? t("没有找到匹配的事实") : t("故事的事实库，从这里开始")}</h4>

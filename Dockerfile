@@ -32,5 +32,6 @@ RUN mkdir -p /app/data /app/.data-managed-backups && chown node:node /app/data /
 USER node
 EXPOSE 3001
 VOLUME ["/app/data"]
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 CMD ["node", "--input-type=module", "-e", "const r=await fetch('http://127.0.0.1:3001/api/services/user');if(!r.ok)process.exit(1)"]
+# Control-plane liveness includes first-start Init; not authenticated business readiness.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 CMD ["node", "build/packages/server/src/core/healthcheck.js"]
 CMD ["node", "build/packages/server/src/supervisor.js"]

@@ -96,6 +96,10 @@ Use the [English documentation index](../docs/en/README.md) for all guides, pack
 - Workflow nodes can follow the current user’s default or select a model explicitly. Missing, disabled, or deleted explicit models require configuration repair rather than a silent fallback. Character nodes support templates and a count of 1–100.
 - Manual regeneration produces a candidate that must be adopted explicitly. Automatic mode may adopt the result only after review, hard validation, and original-version checks; failure stops the batch and preserves recovery material.
 
+### Auxiliary interactions and asset downloads
+
+Multi-select assets and download one ZIP with independent world-stage folders (including empty groups) and an ungrouped folder; images are safely reconstructed as PNG. Clearing library filters returns focus to search without resetting sort. Confirmations initially focus Cancel and support Tab cycling and Escape cancellation. TXT imports confirm before replacing unsaved prose; knowledge reads distinguish failures from successful empty results and preserve editor drafts on retry. See the [user guide](../docs/en/user-guide.md).
+
 ### Analysis, review and project management
 
 - **Chapter analysis:** explicitly choose a live model and request a chapter-number range or the latest N saved chapters. Reports persist independently for repeated reading, without changing manuscripts, history or candidates, or publishing anything. Reopening a report does not call the model. See [chapter analysis](../docs/en/chapter-analysis.md).

@@ -55,4 +55,10 @@ test('knowledge secondary page renders without browser globals or importing SCSS
   assert.ok(html.includes('aria-label="新建事实"'));
   assert.ok(html.includes('aria-label="搜索事实"'));
   assert.ok(html.includes('保存事实'));
+  assert.ok(html.includes('aria-label="事实列表" aria-busy="true"'));
+  assert.equal((html.match(/role="status"/g) ?? []).length, 1);
+  assert.ok(html.includes('正在加载事实…'));
+  assert.ok(!html.includes('故事的事实库，从这里开始'));
+  assert.ok(!html.includes('当前筛选结果'));
+  assert.ok(!html.includes('你的故事设定'));
 });

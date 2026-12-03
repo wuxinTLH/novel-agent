@@ -48,6 +48,14 @@ async function start(port) {
     delay(60000, undefined, { ref: false }).then(() => { throw Error('INIT_SMOKE_READY_TIMEOUT'); }),
   ]);
 }
+async function assertCompiledHealth(port, origin) {
+  const probe = spawn(process.execPath, [path.join(temporary, 'build/packages/server/src/core/healthcheck.js')], {
+    cwd: temporary, env: { ...inherited, PORT: String(port), ...(origin ? { NOVEL_TRUSTED_PUBLIC_ORIGIN: origin } : {}) },
+    stdio: 'ignore',
+  });
+  const [code] = await once(probe, 'exit');
+  assert.equal(code, 0, 'compiled control-plane probe must accept this isolated startup state');
+}
 async function trustedGet(base, route) {
   return new Promise((resolve, reject) => {
     const req = http.get(base + route, { headers: { Host: 'novel.example', Origin: 'https://novel.example' } }, res => {
@@ -66,6 +74,7 @@ try {
   const base = 'http://127.0.0.1:' + port;
   await start(port);
   assert.deepEqual(await (await fetch(base + '/api/init/status')).json(), { required: true });
+  await assertCompiledHealth(port);
   assert.equal((await fetch(base + '/api/init/config')).status, 401);
   assert.equal((await fetch(base + '/api/projects')).status, 404);
   assert.equal((await fetch(base + '/api/auth/session')).status, 404);
@@ -143,6 +152,7 @@ try {
   await phoneCode.selectOption('+86'); await phone.fill('13800000000');
   await page.getByTestId('init-complete').click();
   await page.getByTestId('init-restart-required').waitFor();
+  await assertCompiledHealth(port);
   assert.deepEqual(submissions, [{ method: 'POST', phone: '+12025550123' }, { method: 'POST', phone: '+8613800000000' }]);
   assert.deepEqual(business, []);
   assert.deepEqual(errors, []);
@@ -164,6 +174,7 @@ try {
   await stop();
   await start(port);
   assert.deepEqual((await trustedGet(base, '/api/init/status')).body, { required: false });
+  await assertCompiledHealth(port, 'https://novel.example');
   const session = await trustedGet(base, '/api/auth/session'); assert.equal(session.status, 200); assert.equal(session.body.enabled, true);
   assert.equal((await trustedGet(base, '/api/projects')).status, 401);
   assert.equal((await trustedGet(base, '/api/init/config')).status, 401);

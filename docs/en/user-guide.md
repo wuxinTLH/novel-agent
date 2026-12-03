@@ -6,7 +6,7 @@ This is the operational English counterpart of the Chinese user guide, not a cla
 
 ## Install and start
 
-Use Node.js `^22.23.4 || ^24.22.2` (24.22.2 recommended); older patches and other majors are unsupported. Restart actual services after upgrading. Docker uses Node 22.23.4; see the [security baseline](../node-security.md). Run from the repository root:
+Use Node.js `^22.23.4 || ^24.22.2` (24.22.2 recommended); older patches and other majors are unsupported. Restart actual services after upgrading. Docker uses Node 24.22.2; see the [security baseline](../node-security.md). Run from the repository root:
 
 ```powershell
 npm ci
@@ -36,6 +36,10 @@ A separate static process is not a second backend or a public-Internet safety gu
 - `/settings`: model profiles, protocols, credentials, execution mode and optional SQLconnect.
 
 Refresh preserves the route. Unknown routes show a 404 and return after five seconds. Workflow arrangement (layered, horizontal, vertical or grid) changes positions only, not dependencies or execution semantics. Project settings edit title, type, synopsis and a PNG/JPEG/WebP cover up to 4 MiB. Avatars are cropped and stored only in the current browser after server-side file checking.
+
+### Keyboard operation and draft protection
+
+The library already supports search, type filters and sorting. Clearing filters returns focus to search while preserving sort and the selected project. Confirmation dialogs initially focus Cancel, constrain Tab / Shift+Tab, cancel on Escape and restore the connected opener; cancelling never performs deletion or restoration. Uploading TXT over an existing manual-chapter draft requires replacement confirmation; cancellation or read failure preserves the draft. Failed knowledge reads are not successful empty results, and retries do not deliberately clear editor drafts; only a successful current query displays its results or empty state.
 
 ### Header / Footer and site appearance
 
@@ -72,6 +76,12 @@ Automatic verification requires explicit `autoApprove:true` in a newly prepared 
 `/assets/knowledge` is a dedicated page under reference assets. Search/filter characters, relationships, timelines, foreshadowing and facts; edit tags and chapter links using existing project authorization and revision-conflict checks. Authors remain responsible for factual accuracy. Unsaved knowledge changes prompt before replacing the editor, creating another record, leaving in-app or switching projects. Refresh/close uses the browser's native warning, subject to browser restrictions. Cancel preserves input; these prompts are not persistent drafts or autosave—save important edits explicitly.
 
 The node picker offers grid, list and detailed-menu presentations with the same search/add behavior. It remembers `novel-agent.node-picker.view` in same-origin browser localStorage across reload/panel reopening, not account sync or cross-host/port persistence. Invalid or unavailable storage defaults to grid without preventing in-session switching. This presentation preference does not change graph contents, dependencies, default templates or execution concurrency.
+
+### Bulk asset ZIP downloads
+
+Select materials in `/assets` and click **批量下载 / Download selected** in the multi-selection toolbar. The ZIP contains an independent directory for every worldbuilding group (including empty groups); selected materials go into their assigned group. Other categories and unassigned materials go into `未分组`. Only selected current content is exported, without revision history or source changes.
+
+Unsafe filename characters are replaced and case-insensitive name collisions receive numeric suffixes. Images are safely reconstructed as PNG; text is UTF-8. A batch is limited to 100 assets and 32 MiB of content. Missing selections or over-limit batches fail as a whole rather than silently producing a partial archive.
 
 ### Worldbuilding and characters
 

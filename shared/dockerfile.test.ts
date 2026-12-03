@@ -28,6 +28,15 @@ test('Docker retains production dependencies, compiled workers, SQL and web asse
   ]) assert.ok(dockerfile.includes(instruction), instruction);
 });
 
+test('Docker healthcheck runs the compiled bounded probe without dev tooling or inline fetch', () => {
+  const healthcheck = dockerfile.split('\n').find(line => line.startsWith('HEALTHCHECK '));
+  assert.ok(healthcheck);
+  assert.equal(healthcheck, 'HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 CMD ["node", "build/packages/server/src/core/healthcheck.js"]');
+  assert.ok(!healthcheck.includes('tsx'));
+  assert.ok(!healthcheck.includes('3001'));
+  assert.ok(!healthcheck.includes('/api/services/user'));
+});
+
 test('Docker deployment preserves non-root, writable data and fail-closed mode boundaries', () => {
   assert.match(dockerfile, /^ARG CoreModel=server$/m);
   assert.ok(dockerfile.includes('case "$CoreModel" in local|server) ;; *)'));

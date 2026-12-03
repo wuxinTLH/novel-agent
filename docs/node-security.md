@@ -2,7 +2,7 @@
 
 ## 修复范围
 
-本次将受支持范围收紧为 `^22.23.4 || ^24.22.2`，推荐开发运行时为 **24.22.2**，Docker 构建及运行阶段固定为 `node:22.23.4-bookworm-slim`。这不是永远安全的版本承诺：后续必须继续跟踪官方安全公告，在流水线核验镜像标签、摘要与实际 `node --version`。
+本次将受支持范围收紧为 `^22.23.4 || ^24.22.2`，推荐开发运行时为 **24.22.2**，Docker 构建及运行阶段固定为 `node:24.22.2-bookworm-slim`。这不是永远安全的版本承诺：后续必须继续跟踪官方安全公告，在流水线核验镜像标签、摘要与实际 `node --version`。
 
 依据官方 [October security advisory](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases)、[22.23.4](https://nodejs.org/en/blog/release/v22.23.4)、[24.22.1](https://nodejs.org/en/blog/release/v24.22.1) 和 [24.22.2](https://nodejs.org/en/blog/release/v24.22.2)。公告安全修复起点为 22.23.4 / 24.22.1；项目对 24.x 采用后续补丁 24.22.2。
 
@@ -42,4 +42,4 @@ docker compose build --pull
 docker compose run --rm --no-deps novel-agent node --version
 ```
 
-核验输出为 22.23.4 或经复核的新安全版本，并在正式流水线固定可信 digest、扫描镜像。新镜像不会修复旧容器；完成正常备份/停机流程后重新部署。不要为测试使用真实数据卷、触发短信/付费模型/远端发布，或降低非 root、只读根、seccomp 等既有隔离配置。未执行镜像构建时，不应将 Docker 配置变更描述成已部署修复。
+核验输出为 24.22.2 或经复核的新安全版本，并在正式流水线固定可信 digest、扫描镜像。新镜像不会修复旧容器；完成正常备份/停机流程后重新部署。不要为测试使用真实数据卷、触发短信/付费模型/远端发布，或降低非 root、只读根、seccomp 等既有隔离配置。未执行镜像构建时，不应将 Docker 配置变更描述成已部署修复。

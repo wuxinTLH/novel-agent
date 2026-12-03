@@ -392,6 +392,40 @@ test('two isolated workers see shared metadata but only own personal models and 
   assert.equal(unavailable.body.hasKey, false);
 });
 
+test('selected asset ZIP export remains behind owner, CSRF and origin boundaries', async (t) => {
+  const f = await fixture(t, true);
+  const a = '11111111-1111-4111-8111-111111111111';
+  const b = '22222222-2222-4222-8222-222222222222';
+  f.auth.resolve = async req => {
+    const id = req.get('x-test-owner');
+    return id === a || id === b ? { id, role: 'writer', username: 'writer', disabled: false, createdAt: '', csrfToken: 'test' } : null;
+  };
+  f.auth.requireCsrf = req => req.get('x-csrf-token') === 'test';
+  const identity = { 'x-test-owner': a, 'x-csrf-token': 'test' };
+  const health = await f.request('GET', '/api/health', undefined, identity);
+  assert.equal(health.status, 200);
+  const headers = { ...identity, 'content-type': 'application/json', 'x-platform-csrf': health.body.platform.csrfToken };
+  const project = await f.request('POST', '/api/projects', Buffer.from(JSON.stringify({ title: 'ZIP boundary fixture', genre: '奇幻', description: '' })), headers);
+  assert.equal(project.status, 201);
+  const base = '/api/projects/' + project.body.id;
+  const added = await f.request('POST', base + '/assets', Buffer.from(JSON.stringify({ name: 'setting.md', category: 'world', content: 'Only this tenant' })), headers);
+  assert.equal(added.status, 201);
+  const body = Buffer.from(JSON.stringify({ ids: [added.body.assets[0].id] }));
+  const route = base + '/assets/export';
+  assert.equal((await f.request('POST', route, body, { 'content-type': 'application/json' })).status, 401);
+  assert.equal((await f.request('POST', route, body, { ...headers, 'x-csrf-token': '' })).status, 403);
+  assert.equal((await f.request('POST', route, body, { ...headers, 'x-platform-csrf': '' })).status, 403);
+  assert.equal((await f.request('POST', route, body, { ...headers, origin: 'https://evil.example' })).status, 403);
+  const otherHealth = await f.request('GET', '/api/health', undefined, { 'x-test-owner': b });
+  assert.equal(otherHealth.status, 200);
+  assert.equal((await f.request('POST', route, body, { ...headers, 'x-test-owner': b, 'x-platform-csrf': otherHealth.body.platform.csrfToken })).status, 404);
+  const archive = await f.request('POST', route, body, headers);
+  assert.equal(archive.status, 200);
+  assert.match(String(archive.headers['content-type']), /application\/zip/);
+  assert.match(String(archive.headers['content-disposition']), /attachment/);
+  assert.equal(archive.bytes.readUInt32LE(0), 0x04034b50);
+});
+
 test('startup failures stay poisoned and shutdown service failures are sanitized', async (t) => {
   const f = await fixture(t, false, [
     {

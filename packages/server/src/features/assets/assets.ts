@@ -3,6 +3,7 @@ import { quarantinedUpload } from '../file-sandbox/upload.js';
 import { inspectUpload } from '../file-sandbox/sandbox.js';
 import { archiveAssetRevision } from '../../../../../shared/asset-history.js';
 import { randomUUID } from 'node:crypto';
+import { assetExportSchema, exportSelectedAssets, safeAssetSegment } from './export.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
@@ -17,6 +18,22 @@ export const assetsService: FeatureService = {
   register(app, context) {
     const { dir, store } = context;
     const { persistProject, mutateProject } = createProjectOperations(store);
+    app.post('/api/projects/:projectId/assets/export', async (req, res) => {
+      const { ids } = assetExportSchema.parse(req.body);
+      const project = res.locals.project as Project;
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      res.once('close', abort);
+      let bytes: Buffer;
+      try { bytes = await exportSelectedAssets(project, dir, ids, controller.signal); }
+      finally { res.removeListener('close', abort); }
+      if (controller.signal.aborted) return;
+      const filename = safeAssetSegment(project.title) + '-assets.zip';
+      res.setHeader('Content-Disposition', `attachment; filename="assets.zip"; filename*=UTF-8''${encodeURIComponent(filename).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase())}`);
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(bytes);
+    });
     app.post('/api/projects/:projectId/assets/upload', quarantinedUpload('files', 10, IMAGE_ASSET_MAX_BYTES, 2), async (req, res) => {
       try {
       const category = z.enum(categories).parse(req.body.category);

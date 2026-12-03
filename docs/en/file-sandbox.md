@@ -17,6 +17,7 @@
 | Temporary DOCX | Validate the entire ZIP, convert in a child process and allowlist semantic HTML, removing images/links/styles/objects/active content. Never serve original OOXML. |
 | PDF | Rejected: reliable content reconstruction is unavailable. Signature checks alone do not admit it. |
 | Existing uploaded images | UUID filenames and PNG/JPG/JPEG/WebP only; bounded safe read and fresh PNG reconstruction. Old originals are not overwritten or served directly. |
+| Bulk asset ZIP downloads | Only selected current content is exported. Images pass through the same safe reader and PNG reconstruction; archives cannot bypass historical-upload checks. Sanitized collision-safe entry names and a 32 MiB content cap apply. |
 | Model-image outbound | Use the same safe reader/reconstruction; stored MIME/extension alone is not trusted. |
 
 Server limits are authoritative. Outer routes still enforce identity, tenant and CSRF boundaries. Pasted prose is ordinary text, not executable HTML. Implementation: [admission](../../packages/server/src/features/file-sandbox/sandbox.ts), [multipart](../../packages/server/src/features/file-sandbox/upload.ts), [leases](../../packages/server/src/features/file-sandbox/upload-lease.ts), [safe read](../../packages/server/src/features/file-sandbox/safe-read.ts), [document parser](../../packages/server/src/features/documents/parser.ts).

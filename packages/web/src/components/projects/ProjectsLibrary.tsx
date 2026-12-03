@@ -1,5 +1,5 @@
 import { formatDateTime } from '../../lib/dateTime';
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -107,6 +107,7 @@ export default function ProjectsLibrary({
     [locale],
   );
   const headingId = useId();
+  const searchRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [genre, setGenre] = useState('all');
   const [sort, setSort] = useState<SortOrder>('updated');
@@ -154,6 +155,8 @@ export default function ProjectsLibrary({
   const resetFilters = () => {
     setQuery('');
     setGenre('all');
+    // Both reset buttons disappear after clearing; keep keyboard focus in the library.
+    searchRef.current?.focus();
   };
   const deleteDisabled = disabled || projects.length <= 1;
 
@@ -188,6 +191,7 @@ export default function ProjectsLibrary({
             <span className="visually-hidden">{text.search}</span>
             <input
               type="search"
+              ref={searchRef}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder={`${text.search}…`}
